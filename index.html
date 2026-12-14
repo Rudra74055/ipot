@@ -114,7 +114,7 @@ function ingestReactions(list){
   (list||[]).forEach(r=>{
     if(!seenReacts[r.id]){
       seenReacts[r.id]=now;
-      const p=V.players[r.p];
+      const p=V.players.find(x=>x.id===r.p);
       activeToasts.push({id:r.id,text:`${p?p.name:'Player'} ${r.emoji}`,exp:now+4000});
     }
   });
@@ -150,7 +150,7 @@ function startTick(){
 function enter(c,m){code=c;me=m;V=null;last='';msg='';seenReacts={};activeToasts=[];save();render();poll();}
 function leave(m){clearTimeout(timer);clearInterval(tickTimer);code=null;me=null;V=null;last='';msg=m||'';save();render();}
 
-const nm=i=>(V.players[i]&&V.players[i].name)||('Player '+(i+1));
+const nm=i=>{const p=V.players.find(x=>x.id===i);return (p&&p.name)||('Player '+(i+1));};
 const err=()=>`<div class="err" role="alert">${esc(msg)}</div>`;
 const reactBar=()=>`<div class="reacts">${EMOJIS.map(e=>`<button type="button" data-react="${e}">${e}</button>`).join('')}</div><div class="toasts">${activeToasts.map(t=>`<span class="toast">${esc(t.text)}</span>`).join('')}</div>`;
 
@@ -242,9 +242,10 @@ function render(){
   }
   else if(V.phase==='setting'){
     if(V.mode==='duel'){
+      const opp=(V.players.find(p=>p.id!==me)||{id:1-me}).id;
       a.innerHTML=`${scoreboardHtml()}
-        <div class="turn" style="--pc:${pcol(me)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Duel</div><div class="who">${V.youSet?'Number locked in':'Pick a number for '+esc(nm(1-me))}</div></div>
-        ${V.youSet?`<p>${V.oppSet?'Starting round…':'Waiting for '+esc(nm(1-me))+' to pick their number.'}</p>`
+        <div class="turn" style="--pc:${pcol(me)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Duel</div><div class="who">${V.youSet?'Number locked in':'Pick a number for '+esc(nm(opp))}</div></div>
+        ${V.youSet?`<p>${V.oppSet?'Starting round…':'Waiting for '+esc(nm(opp))+' to pick their number.'}</p>`
         :`<p>Whole number from 1 to ${V.max}. It stays hidden until the end of the round.</p>
           <div class="row" style="--pc:${pcol(me)}"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`}
         ${reactBar()}
@@ -261,7 +262,7 @@ function render(){
     }
   }
   else if(V.phase==='playing'){
-    const mine=V.turn===me,meP=V.players[me],ddWho=V.players.find(p=>p.ddArmed);
+    const mine=V.turn===me,meP=V.players.find(p=>p.id===me)||V.players[0],ddWho=V.players.find(p=>p.ddArmed);
     const rel=V.mode==='duel'?V.log.filter(g=>g.p===me):V.log;
     let lo=1,hi=V.max;
     rel.forEach(g=>{if(g.res==='higher')lo=Math.max(lo,g.n+1);if(g.res==='lower')hi=Math.min(hi,g.n-1);});
@@ -299,7 +300,8 @@ function render(){
   else if(V.phase==='step_end'){
     const lastR=V.roundHistory[V.roundHistory.length-1];
     const w=lastR?lastR.winner:0;
-    const nxtK=(V.keeper+1)%V.players.length;
+    const kIdx=V.players.findIndex(p=>p.id===V.keeper);
+    const nxtK=V.players[(kIdx+1)%V.players.length].id;
     a.innerHTML=`<div class="turn" style="--pc:${pcol(w)}"><div class="sub">Round ${V.round}/${V.roundsTotal} • Keeper ${V.keeperStep+1}/${V.stepsTotal} (${esc(nm(V.keeper))}) • Number was ${lastR.secret}</div><div class="who">${w===me?'You won this turn!':esc(nm(w))+' won this turn'}</div></div>
       <h3>Standings</h3>
       ${leaderboardHtml()}
@@ -362,7 +364,7 @@ document.addEventListener('click',e=>{
   if(b.id==='go')return run(async()=>{await api('/api/guess',{number:Number($('#g').value)});last='';poll();});
   if(b.id==='next')return run(async()=>{await api('/api/next',{});last='';poll();});
   if(b.id==='again')return run(async()=>{await api('/api/rematch',{});last='';poll();});
-  if(b.id==='exit')return leave('');
+  if(b.id==='exit')return (async()=>{if(code&&me!==null)await api('/api/leave',{}).catch(()=>{});leave('');})();
 });
 document.addEventListener('input',e=>{if(e.target.id==='mx')syncPresets();});
 document.addEventListener('change',e=>{if(e.target.id==='hc')hc=e.target.checked;});
