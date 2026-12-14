@@ -147,6 +147,22 @@ li span:last-child{font-weight:700;white-space:nowrap;font-size:.92rem}
 @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes btnPop{0%{transform:scale(.95)}55%{transform:scale(1.02)}100%{transform:scale(1)}}
 @keyframes dotPop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}60%{transform:translate(-50%,-50%) scale(1.35);opacity:1}100%{transform:translate(-50%,-50%) scale(1)}}
+@keyframes hintSlide{0%{transform:translateY(-6px) scale(.94);opacity:0}60%{transform:translateY(0) scale(1.03);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes burnPulse{0%{transform:scale(.92);box-shadow:0 0 0 rgba(255,59,48,0)}50%{transform:scale(1.06);box-shadow:0 0 18px rgba(255,87,34,.65)}100%{transform:scale(1);box-shadow:0 0 8px rgba(255,87,34,.3)}}
+@keyframes chillShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.hint-banner{margin:8px 0 4px;padding:9px 12px;border-radius:12px;border:2px solid var(--ln);background:var(--sf);font-weight:800;font-size:.95rem;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hint-banner.new{animation:hintSlide .38s cubic-bezier(.2,.8,.2,1)}
+.hbadge{padding:3px 9px;border-radius:999px;font-size:.86rem;font-weight:800;display:inline-block}
+.h-burn{background:rgba(255,59,48,.22);color:#FF6B4A;border:1.5px solid #FF5722}
+.h-hot{background:rgba(255,149,0,.22);color:#FFA726;border:1.5px solid #FF9800}
+.h-warm{background:rgba(255,214,0,.18);color:#FBBF24;border:1.5px solid #F59E0B}
+.h-cool{background:rgba(0,229,255,.16);color:#22D3EE;border:1.5px solid #06B6D4}
+.h-cold{background:rgba(59,130,246,.2);color:#60A5FA;border:1.5px solid #3B82F6}
+.h-hit{background:rgba(16,185,129,.22);color:#34D399;border:1.5px solid #10B981}
+.guess-new{animation:hintSlide .32s cubic-bezier(.2,.8,.2,1)}
+.guess-new .h-burn,.hint-banner.new.h-burn{animation:burnPulse .55s ease}
+.guess-new .h-hot,.hint-banner.new.h-hot,.guess-new .h-warm,.hint-banner.new.h-warm{animation:btnPop .42s ease}
+.guess-new .h-cool,.hint-banner.new.h-cool,.guess-new .h-cold,.hint-banner.new.h-cold{animation:chillShake .38s ease}
 .or{text-align:center;color:var(--mut);margin:16px 0 0}
 .meta{font-size:.9rem;color:var(--mut);margin:4px 0 10px}
 .cap{background:var(--sf);border:2px solid var(--ln);border-radius:12px;padding:10px 12px;margin-bottom:10px}
@@ -185,7 +201,18 @@ try{theme=localStorage.getItem('nr_theme')==='gwen'?'gwen':'og';}catch(e){}
 function setTheme(t){theme=t==='gwen'?'gwen':'og';document.body.classList.toggle('gwen',theme==='gwen');try{localStorage.setItem('nr_theme',theme);}catch(e){}}
 setTheme(theme);
 let pre=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,4);
-let seenReacts={},activeToasts=[],prevRange={key:null,lo:1,hi:100,dots:0};
+let seenReacts={},activeToasts=[],prevRange={key:null,lo:1,hi:100,dots:0,logLen:0};
+function heatCls(g){
+  if(!g)return '';
+  if(g.res==='hit')return 'h-hit';
+  const h=g.heat||'';
+  if(h.includes('Burning'))return 'h-burn';
+  if(h.includes('Hot'))return 'h-hot';
+  if(h.includes('Warm'))return 'h-warm';
+  if(h.includes('Cool'))return 'h-cool';
+  if(h.includes('Cold'))return 'h-cold';
+  return '';
+}
 function syncPresets(){const v=$('#mx')?$('#mx').value:'';document.querySelectorAll('.presets button').forEach(x=>x.classList.toggle('sel',x.dataset.max===v));}
 function popBtn(b){if(!b)return;b.classList.remove('clicked');void b.offsetWidth;b.classList.add('clicked');}
 try{const s=JSON.parse(sessionStorage.getItem('hl2')||'null');if(s){code=s.code;me=s.me;}}catch(e){}
@@ -403,15 +430,21 @@ function render(){
     const rKey=`${V.code}-${V.round}-${V.keeperStep}`;
     const startLo=prevRange.key===rKey?prevRange.lo:1,startHi=prevRange.key===rKey?prevRange.hi:V.max;
     const prevDots=prevRange.key===rKey?prevRange.dots:0;
+    const isNewGuess=prevRange.key===rKey&&V.log.length>prevRange.logLen;
     const pos=n=>((n-1)/Math.max(1,V.max-1))*100;
     const dotList=rel.filter(g=>g.n!==null);
     const dots=dotList.map((g,i)=>`<i class="dot${i>=prevDots?' new':''}" style="left:${pos(g.n)}%;background:${pcol(g.p)}"></i>`).join('');
-    prevRange={key:rKey,lo,hi,dots:dotList.length};
-    const rows=V.log.slice().reverse().map(g=>{
-      if(g.res==='timeout')return `<li style="--c:${pcol(g.p)}"><span>${g.p===me?'You':esc(nm(g.p))} ran out of time</span><span>Skipped</span></li>`;
+    prevRange={key:rKey,lo,hi,dots:dotList.length,logLen:V.log.length};
+    const rows=V.log.slice().reverse().map((g,idx)=>{
+      const cls=idx===0&&isNewGuess?'guess-new':'';
+      if(g.res==='timeout')return `<li class="${cls}" style="--c:${pcol(g.p)}"><span>${g.p===me?'You':esc(nm(g.p))} ran out of time</span><span>Skipped</span></li>`;
       const hint=g.res==='hit'?'Correct!':(g.res==='higher'?'Go higher ↑':'Go lower ↓')+(g.heat?` • ${g.heat}`:'');
-      return `<li style="--c:${pcol(g.p)}"><span>${g.p===me?'You':esc(nm(g.p))} guessed ${g.n}</span><span>${hint}</span></li>`;
+      const hc=heatCls(g);
+      return `<li class="${cls}" style="--c:${pcol(g.p)}"><span>${g.p===me?'You':esc(nm(g.p))} guessed ${g.n}</span><span class="${hc?'hbadge '+hc:''}">${hint}</span></li>`;
     }).join('');
+    const lastG=V.log.length?V.log[V.log.length-1]:null;
+    const lastHc=heatCls(lastG);
+    const hintCallout=lastG&&lastG.res!=='timeout'?`<div class="hint-banner${isNewGuess?' new':''} ${lastHc}"><span>${lastG.p===me?'You':esc(nm(lastG.p))}: <b>${lastG.n}</b></span><span class="hbadge ${lastHc}">${lastG.res==='hit'?'Correct!':(lastG.res==='higher'?'Go higher ↑':'Go lower ↓')+(lastG.heat?` • ${lastG.heat}`:'')}</span></div>`:'';
     const tleft=V.turnLeft!==null?`<span id="tleft">${Math.ceil(V.turnLeft)}s</span>`:'';
     const tbar=V.turnLeft!==null?`<div class="tbar"><div id="tfill" class="tfill" style="width:${(V.turnLeft/V.timerSec*100)}%"></div></div>`:'';
     const usedByMe=V.log.filter(g=>g.p===me).length;
@@ -428,6 +461,7 @@ function render(){
           <div class="range">${lo===hi?'It has to be '+lo:'Range: '+lo+' to '+hi}</div>
           <div class="track"><div class="zone" id="rzone" style="left:${pos(startLo)}%;width:${Math.max(pos(startHi)-pos(startLo),2)}%" data-to-left="${pos(lo)}%" data-to-width="${Math.max(pos(hi)-pos(lo),2)}%"></div>${dots}</div>
           <div class="ends"><span>1</span><span>${V.max}</span></div>
+          ${hintCallout}
           ${mine?`<div class="row" style="--pc:${pcol(me)}"><input id="g" type="number" inputmode="numeric" min="1" max="${V.max}" aria-label="Your guess"><button id="go">Guess</button></div>
             ${V.mode!=='duel'&&!meP.ddUsed&&!meP.ddArmed&&!ddWho?'<button id="dd" class="ddbtn">⚡ Arm Double Down (2× win, −1 lose)</button>':V.mode!=='duel'&&meP.ddArmed?'<button class="ddbtn armed" disabled>⚡ Double Down Armed!</button>':''}`
           :'<p>Watching live…</p>'}
