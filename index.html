@@ -56,6 +56,7 @@ button.alt{background:transparent;color:var(--ink);border:2px solid var(--ln)}
 .row button{width:auto;margin:0;background:var(--pc);color:#fff}
 .ddbtn{background:var(--sf);color:var(--ink);border:2px solid var(--ln);margin-top:8px;padding:10px 14px;font-size:.95rem}
 .ddbtn.armed{border-color:#E59A00;background:#FFF7DF;color:#14172B}
+.ddalert{background:#FFF7DF;color:#14172B;border:2px solid #E59A00;border-radius:12px;padding:9px 12px;font-size:.92rem;font-weight:700;margin-bottom:10px}
 .err{color:var(--er);font-weight:600;min-height:1.3em;margin:8px 0 0}
 ul{list-style:none;padding:0;margin:12px 0 0}
 li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;background:var(--sf);margin-bottom:6px;border-left:6px solid var(--c)}
@@ -160,7 +161,8 @@ function roundHistoryHtml(){
   if(!V.roundHistory||!V.roundHistory.length)return '';
   const rows=V.roundHistory.slice().reverse().map(rh=>{
     const parts=rh.deltas.map(d=>`${esc(nm(d.p))} ${d.delta>0?'+'+d.delta:'−'+Math.abs(d.delta)}`);
-    return `<li style="--c:${pcol(rh.winner??0)}"><span><b>Round ${rh.round}:</b> ${parts.length?parts.join(', '):'No points'}</span><span>#${rh.secret}</span></li>`;
+    const lbl=rh.keeper!==undefined?`Round ${rh.round} (Keeper: ${esc(nm(rh.keeper))})`:`Round ${rh.round}`;
+    return `<li style="--c:${pcol(rh.winner??0)}"><span><b>${lbl}:</b> ${parts.length?parts.join(', '):'No points'}</span><span>#${rh.secret}</span></li>`;
   }).join('');
   return `<h3>Round by round</h3><ul>${rows}</ul>`;
 }
@@ -208,9 +210,9 @@ function render(){
         <summary>How to play &amp; Rules</summary>
         <div class="rules-body">
           <div><b>Race (2–8 players):</b> The game picks one hidden number. Players take turns guessing, and hints show Higher/Lower (plus Hot/Cold if enabled). First person to guess it wins the round.</div>
-          <div><b>Keeper (2–8 players):</b> Each round, a rotating Keeper secretly chooses the number. Everyone else gets up to 6 guesses to find it. If nobody finds it, the Keeper earns +2 points.</div>
+          <div><b>Keeper (2–8 players):</b> Every player takes a turn as the Keeper to complete 1 round. The Keeper secretly chooses a number, and everyone else gets up to 6 guesses. If nobody finds it, the Keeper earns +2 points.</div>
           <div><b>Duel (2 players):</b> Both players secretly pick a number for their opponent and race to guess their own target first. If the round starter guesses theirs first, the other player gets one final turn to tie.</div>
-          <div><b>Scoring &amp; Double Down ⚡:</b> Guess it on your 1st try for 5 pts, 2nd for 4 pts, down to 1 pt. Once per game on your turn, arm <b>Double Down ⚡</b> to win 2× points — but if someone else wins the round, you lose 1 pt.</div>
+          <div><b>Scoring &amp; Double Down ⚡:</b> Guess it on your 1st try for 5 pts, 2nd for 4 pts, down to 1 pt. Only one player can arm <b>Double Down ⚡</b> per round (once per game) — everyone sees who armed it. Win the round for 2× points, or lose 1 pt if someone else wins.</div>
           <div><b>Timer &amp; Trophies 🏆:</b> Running out of time skips your turn and counts as a guess. Highest total score after all rounds wins a 🏆 trophy that stays if you play again in the same room.</div>
         </div>
       </details>`;
@@ -241,7 +243,7 @@ function render(){
     }else{
       const isKeeper=me===V.keeper;
       a.innerHTML=`${scoreboardHtml()}
-        <div class="turn" style="--pc:${pcol(V.keeper)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Keeper</div><div class="who">${isKeeper?'Pick a secret number':esc(nm(V.keeper))+' is picking…'}</div></div>
+        <div class="turn" style="--pc:${pcol(V.keeper)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Keeper ${V.keeperStep+1}/${V.stepsTotal}</div><div class="who">${isKeeper?'Pick a secret number':esc(nm(V.keeper))+' is picking…'}</div></div>
         ${isKeeper?`<p>Whole number from 1 to ${V.max}. Everyone else gets 6 guesses each.</p>
           <div class="row" style="--pc:${pcol(me)}"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`
         :'<p>Hang tight while the keeper picks a number.</p>'}
@@ -249,7 +251,7 @@ function render(){
     }
   }
   else if(V.phase==='playing'){
-    const mine=V.turn===me,meP=V.players[me];
+    const mine=V.turn===me,meP=V.players[me],ddWho=V.players.find(p=>p.ddArmed);
     const rel=V.mode==='duel'?V.log.filter(g=>g.p===me):V.log;
     let lo=1,hi=V.max;
     rel.forEach(g=>{if(g.res==='higher')lo=Math.max(lo,g.n+1);if(g.res==='lower')hi=Math.min(hi,g.n-1);});
@@ -264,17 +266,31 @@ function render(){
     const tbar=V.turnLeft!==null?`<div class="tbar"><div id="tfill" class="tfill" style="width:${(V.turnLeft/V.timerSec*100)}%"></div></div>`:'';
     const usedByMe=V.log.filter(g=>g.p===me).length;
     const finalNote=V.mode==='duel'&&V.final?(mine?' • Last turn to tie!':' • Opponent’s last turn'):'';
-    const sub=V.mode==='keeper'&&me===V.keeper?`You are Keeper (Secret: ${V.secret})`:`Round ${V.round}/${V.roundsTotal}${V.mode==='keeper'&&me!==V.keeper?` • Guesses left: ${6-usedByMe}`:''}${finalNote}`;
+    const kstep=V.mode==='keeper'?` • Keeper ${V.keeperStep+1}/${V.stepsTotal}`:'';
+    const sub=V.mode==='keeper'&&me===V.keeper?`You are Keeper ${V.keeperStep+1}/${V.stepsTotal} (Secret: ${V.secret})`:`Round ${V.round}/${V.roundsTotal}${kstep}${V.mode==='keeper'&&me!==V.keeper?` • Guesses left: ${6-usedByMe}`:''}${finalNote}`;
+    const ddBanner=ddWho?`<div class="ddalert">⚡ <b>${esc(ddWho.name)}</b> has doubled down! No one else can double down this round.</div>`:'';
 
     a.innerHTML=`${scoreboardHtml()}
+      ${ddBanner}
       <div class="turn" style="--pc:${pcol(V.turn)}"><div class="sub">${sub} ${tleft}</div><div class="who">${mine?'Your turn':esc(nm(V.turn))+'’s turn'}</div>${tbar}</div>
       <div class="range">${lo===hi?'It has to be '+lo:'Range: '+lo+' to '+hi}</div>
       <div class="track"><div class="zone" style="left:${pos(lo)}%;width:${Math.max(pos(hi)-pos(lo),2)}%"></div>${dots}</div>
       <div class="ends"><span>1</span><span>${V.max}</span></div>
       ${mine?`<div class="row" style="--pc:${pcol(me)}"><input id="g" type="number" inputmode="numeric" min="1" max="${V.max}" aria-label="Your guess"><button id="go">Guess</button></div>
-        ${!meP.ddUsed&&!meP.ddArmed?'<button id="dd" class="ddbtn">⚡ Arm Double Down (2× win, −1 lose)</button>':meP.ddArmed?'<button class="ddbtn armed" disabled>⚡ Double Down Armed!</button>':''}`
+        ${!meP.ddUsed&&!meP.ddArmed&&!ddWho?'<button id="dd" class="ddbtn">⚡ Arm Double Down (2× win, −1 lose)</button>':meP.ddArmed?'<button class="ddbtn armed" disabled>⚡ Double Down Armed!</button>':''}`
       :'<p>Watching live…</p>'}
       ${err()}${reactBar()}<ul>${rows}</ul>`;
+  }
+  else if(V.phase==='step_end'){
+    const lastR=V.roundHistory[V.roundHistory.length-1];
+    const w=lastR?lastR.winner:0;
+    const nxtK=(V.keeper+1)%V.players.length;
+    a.innerHTML=`<div class="turn" style="--pc:${pcol(w)}"><div class="sub">Round ${V.round}/${V.roundsTotal} • Keeper ${V.keeperStep+1}/${V.stepsTotal} (${esc(nm(V.keeper))}) • Number was ${lastR.secret}</div><div class="who">${w===me?'You won this turn!':esc(nm(w))+' won this turn'}</div></div>
+      <h3>Standings</h3>
+      ${leaderboardHtml()}
+      ${reactBar()}
+      ${roundHistoryHtml()}
+      ${me===0?`<button id="next">Next Keeper: ${esc(nm(nxtK))}</button>`:`<p class="or">Waiting for host to start next Keeper (${esc(nm(nxtK))})…</p>`}`;
   }
   else if(V.phase==='round_end'){
     const lastR=V.roundHistory[V.roundHistory.length-1];

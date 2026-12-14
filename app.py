@@ -119,6 +119,11 @@ def guesses_used(room, pid):
 
 
 def start_round(room):
+    room["keeperStep"] = 0
+    start_step(room)
+
+
+def start_step(room):
     n = len(room["players"])
     starter = (room["round"] - 1) % n
     room["log"] = []
@@ -141,8 +146,9 @@ def start_round(room):
         room["phase"] = "setting"
         room["turnDeadline"] = None
     else:
-        room["keeper"] = starter
-        room["turn"] = (starter + 1) % n
+        keeper = (starter + room.get("keeperStep", 0)) % n
+        room["keeper"] = keeper
+        room["turn"] = (keeper + 1) % n
         room["phase"] = "setting"
         room["turnDeadline"] = None
 
@@ -156,13 +162,20 @@ def finish_round(room, winner, deltas):
         if room["mode"] == "duel"
         else room["secret"]
     )
-    room["roundHistory"].append({
+    entry = {
         "round": room["round"],
         "winner": winner,
         "secret": secret_label,
         "deltas": [{"p": pid, "delta": d} for pid, d in deltas.items() if d != 0],
-    })
-    if room["round"] >= room["roundsTotal"]:
+    }
+    if room["mode"] == "keeper":
+        entry["keeper"] = room["keeper"]
+        entry["step"] = room.get("keeperStep", 0) + 1
+    room["roundHistory"].append(entry)
+
+    if room["mode"] == "keeper" and room.get("keeperStep", 0) + 1 < len(room["players"]):
+        room["phase"] = "step_end"
+    elif room["round"] >= room["roundsTotal"]:
         room["phase"] = "ended"
         top = max(p["score"] for p in room["players"])
         for p in room["players"]:
@@ -239,7 +252,7 @@ def advance_if_timed_out(room):
 
 def view(room, me):
     now = time.time()
-    show_secret = room["phase"] in ("round_end", "ended") or (
+    show_secret = room["phase"] in ("step_end", "round_end", "ended") or (
         room["mode"] == "keeper" and me == room["keeper"] and room["phase"] == "playing"
     )
     recent_reactions = [r for r in room.get("reactions", []) if now - r["ts"] <= 5.0]
@@ -250,6 +263,8 @@ def view(room, me):
         "max": room["max"],
         "roundsTotal": room["roundsTotal"],
         "round": room["round"],
+        "keeperStep": room.get("keeperStep", 0),
+        "stepsTotal": len(room["players"]) if room["mode"] == "keeper" else 1,
         "timerSec": room["timerSec"],
         "hotCold": room["hotCold"],
         "phase": room["phase"],
@@ -425,6 +440,9 @@ def doubledown():
         if room["phase"] != "playing" or room["turn"] != me:
             return fail("You can only arm Double Down on your turn.")
         p = room["players"][me]
+        other_dd = next((pl for pl in room["players"] if pl["ddArmed"]), None)
+        if other_dd is not None:
+            return fail(f"{other_dd['name']} already armed Double Down this round.")
         if p["ddUsed"] or p["ddArmed"]:
             return fail("You already used Double Down this game.")
         p["ddUsed"] = True
@@ -506,7 +524,12 @@ def next_round():
             return fail("Game not found.", 404)
         if me != 0:
             return fail("Only the host can start the next round.")
-        if room["phase"] == "round_end":
+        if room["phase"] == "step_end":
+            room["keeperStep"] = room.get("keeperStep", 0) + 1
+            start_step(room)
+            room["updated"] = time.time()
+            save_room(room)
+        elif room["phase"] == "round_end":
             room["round"] += 1
             start_round(room)
             room["updated"] = time.time()
