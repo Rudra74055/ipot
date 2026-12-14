@@ -1,10 +1,11 @@
+import http.client
 import json
 import os
 import random
 import string
 import threading
 import time
-import urllib.request
+import urllib.parse
 
 from flask import Flask, jsonify, request, send_from_directory
 
@@ -26,15 +27,38 @@ lock = threading.Lock()    # stops two requests changing a room at the same mome
 
 # ---------- storage ----------
 
+_kv_local = threading.local()
+_kv_parsed = urllib.parse.urlparse(KV_URL) if KV_URL else None
+
+
 def _kv(*cmd):
-    req = urllib.request.Request(
-        KV_URL,
-        data=json.dumps(cmd).encode(),
-        headers={"Authorization": f"Bearer {KV_TOKEN}", "Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=5) as resp:
-        data = json.loads(resp.read().decode())
+    body = json.dumps(cmd).encode()
+    headers = {
+        "Authorization": f"Bearer {KV_TOKEN}",
+        "Content-Type": "application/json",
+        "Connection": "keep-alive",
+    }
+    path = _kv_parsed.path or "/"
+    for attempt in range(2):
+        conn = getattr(_kv_local, "conn", None)
+        if conn is None:
+            cls = http.client.HTTPSConnection if _kv_parsed.scheme == "https" else http.client.HTTPConnection
+            conn = cls(_kv_parsed.netloc, timeout=5)
+            _kv_local.conn = conn
+        try:
+            conn.request("POST", path, body=body, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            break
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            _kv_local.conn = None
+            if attempt == 1:
+                raise
+    data = json.loads(raw.decode())
     if "error" in data:
         raise RuntimeError(data["error"])
     return data.get("result")

@@ -214,15 +214,19 @@ function heatCls(g){
   return '';
 }
 function syncPresets(){const v=$('#mx')?$('#mx').value:'';document.querySelectorAll('.presets button').forEach(x=>x.classList.toggle('sel',x.dataset.max===v));}
-function popBtn(b){if(!b)return;b.classList.remove('clicked');void b.offsetWidth;b.classList.add('clicked');}
+function popBtn(b){if(!b)return;b.classList.remove('clicked');requestAnimationFrame(()=>b.classList.add('clicked'));}
 try{const s=JSON.parse(sessionStorage.getItem('hl2')||'null');if(s){code=s.code;me=s.me;}}catch(e){}
 function save(){try{sessionStorage.setItem('hl2',JSON.stringify(code?{code,me}:null));}catch(e){}}
 
 async function api(path,body){
-  const r=await fetch(path,{method:body?'POST':'GET',cache:'no-store',headers:{'Content-Type':'application/json'},body:body?JSON.stringify({...body,code,me}):undefined});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok){const e=new Error(j.error||'Something went wrong.');e.status=r.status;throw e;}
-  return j;
+  const ac=typeof AbortController!=='undefined'?new AbortController():null;
+  const tid=ac?setTimeout(()=>ac.abort(),3500):null;
+  try{
+    const r=await fetch(path,{method:body?'POST':'GET',cache:'no-store',signal:ac?ac.signal:undefined,headers:{'Content-Type':'application/json'},body:body?JSON.stringify({...body,code,me}):undefined});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){const e=new Error(j.error||'Something went wrong.');e.status=r.status;throw e;}
+    return j;
+  }finally{if(tid)clearTimeout(tid);}
 }
 
 function ingestReactions(list,notices){
@@ -252,6 +256,12 @@ function applyState(v){
   if(j!==last||activeToasts.length!==hadToasts){last=j;render();}
 }
 
+function pollDelay(){
+  if(!V)return 350;
+  if(V.phase==='playing'&&V.turn===me)return 700;
+  return 350;
+}
+
 async function poll(){
   clearTimeout(timer);if(!code)return;
   const gen=++pollGen;
@@ -262,7 +272,7 @@ async function poll(){
   }catch(e){
     if(e.status===404||e.status===400)return leave(e.message||'That game has ended or you were disconnected.');
   }
-  if(gen===pollGen&&code)timer=setTimeout(poll,550);
+  if(gen===pollGen&&code)timer=setTimeout(poll,pollDelay());
 }
 
 function startTick(){
@@ -550,7 +560,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.theme){setTheme(b.dataset.theme);return render();}
   if(b.dataset.mode){hm=b.dataset.mode;return render();}
   if(b.dataset.max){$('#mx').value=b.dataset.max;syncPresets();return;}
-  if(b.dataset.react)return run(async()=>{const r=await api('/api/react',{emoji:b.dataset.react});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
+  if(b.dataset.react)return run(async()=>{const r=await api('/api/react',{emoji:b.dataset.react});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
   if(b.id==='create'||b.id==='vsbot')return run(async()=>{
     hc=$('#hc')?$('#hc').checked:hc;
     const r=await api('/api/create',{name:$('#nm').value.trim(),mode:hm,max:+$('#mx').value,rounds:+$('#rds').value,timer:+$('#tmr').value,hotCold:hc,vsBot:b.id==='vsbot'});
@@ -558,13 +568,13 @@ document.addEventListener('click',e=>{
   });
   if(b.id==='join')return run(async()=>{code=$('#jc').value.trim().toUpperCase();const r=await api('/api/join',{name:$('#nm').value.trim()}).catch(x=>{code=null;throw x;});enter(r.code,r.me);});
   if(b.id==='copy')return navigator.clipboard.writeText($('#lnk').value).then(()=>{b.textContent='Copied!';}).catch(()=>$('#lnk').select());
-  if(b.id==='ready')return run(async()=>{const r=await api('/api/ready',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
-  if(b.id==='start')return run(async()=>{const r=await api('/api/start',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
-  if(b.id==='lock')return run(async()=>{const r=await api('/api/set',{number:Number($('#sec').value)});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
-  if(b.id==='dd')return run(async()=>{const r=await api('/api/doubledown',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
-  if(b.id==='go')return run(async()=>{const r=await api('/api/guess',{number:Number($('#g').value)});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
-  if(b.id==='next')return run(async()=>{const r=await api('/api/next',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
-  if(b.id==='again')return run(async()=>{const r=await api('/api/rematch',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
+  if(b.id==='ready')return run(async()=>{const r=await api('/api/ready',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
+  if(b.id==='start')return run(async()=>{const r=await api('/api/start',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
+  if(b.id==='lock')return run(async()=>{const r=await api('/api/set',{number:Number($('#sec').value)});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
+  if(b.id==='dd')return run(async()=>{const r=await api('/api/doubledown',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
+  if(b.id==='go')return run(async()=>{const r=await api('/api/guess',{number:Number($('#g').value)});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
+  if(b.id==='next')return run(async()=>{const r=await api('/api/next',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
+  if(b.id==='again')return run(async()=>{const r=await api('/api/rematch',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,pollDelay());});
   if(b.id==='exit')return (async()=>{if(code&&me!==null)await api('/api/leave',{}).catch(()=>{});leave('');})();
 });
 document.addEventListener('input',e=>{if(e.target.id==='mx')syncPresets();});
