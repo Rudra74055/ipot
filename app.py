@@ -437,7 +437,7 @@ def create():
         def build(code):
             players = [{
                 "id": 0, "name": name, "score": 0, "trophies": 0,
-                "ddUsed": False, "ddArmed": False, "lastSeen": time.time(),
+                "ddUsed": False, "ddArmed": False, "lastSeen": time.time(), "ready": True,
             }]
             if vs_bot:
                 players.append({
@@ -496,11 +496,29 @@ def join():
         name = (data.get("name") or f"Player {len(room['players']) + 1}").strip()[:14] or f"Player {len(room['players']) + 1}"
         room["players"].append({
             "id": pid, "name": name, "score": 0, "trophies": 0,
-            "ddUsed": False, "ddArmed": False, "lastSeen": now,
+            "ddUsed": False, "ddArmed": False, "lastSeen": now, "ready": False,
         })
         room["updated"] = now
         save_room(room)
         return jsonify(code=room["code"], me=pid)
+
+
+@app.post("/api/ready")
+def toggle_ready():
+    data = request.get_json(silent=True) or {}
+    with lock:
+        room = find_room(data.get("code"))
+        me = player_index(room)
+        if not room or me is None:
+            return fail("Game not found.", 404)
+        if room["phase"] != "lobby":
+            return fail("Game already started.")
+        p = player_by_id(room, me)
+        p["ready"] = not p.get("ready", False)
+        p["lastSeen"] = time.time()
+        room["updated"] = time.time()
+        save_room(room)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.post("/api/start")
@@ -517,6 +535,8 @@ def start_game():
             return fail("Game already started.")
         if len(room["players"]) < 2:
             return fail("Need at least 2 players to start.")
+        if not all(p.get("ready", True) for p in room["players"]):
+            return fail("Wait until all players are ready.")
         room["round"] = 1
         room["roundHistory"] = []
         for p in room["players"]:

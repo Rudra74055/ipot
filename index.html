@@ -216,7 +216,7 @@ function applyState(v){
   const hadToasts=activeToasts.length;
   ingestReactions(v.reactions);
   const j=JSON.stringify({...v,turnLeft:null,reactions:null});
-  if(j!==last||activeToasts.length!==hadToasts||activeToasts.length>0){last=j;render();}
+  if(j!==last||activeToasts.length!==hadToasts){last=j;render();}
 }
 
 async function poll(){
@@ -288,6 +288,7 @@ function render(){
   const keep={},act=document.activeElement&&document.activeElement.id;
   document.querySelectorAll('input,select').forEach(e=>{if(e.id)keep[e.id]=e.value;});
   const a=$('#app');
+  try{
 
   if(!code){
     a.innerHTML=`<div class="home-top">
@@ -340,7 +341,9 @@ function render(){
   else if(!V) a.innerHTML='<p>Connecting…</p>';
   else if(V.phase==='lobby'){
     const link=location.origin+location.pathname+'?room='+V.code;
-    const isHost=me===0,canStart=V.players.length>=2;
+    const isHost=me===0,meP=V.players.find(p=>p.id===me)||{ready:false};
+    const allReady=V.players.every(p=>p.ready!==false);
+    const canStart=V.players.length>=2&&allReady;
     const cap=V.mode==='duel'?2:8,spots=Math.max(0,cap-V.players.length);
     const modeLabel=V.mode==='race'?'🏁 Race Mode':V.mode==='duel'?'⚔️ Duel Mode (2P)':'🎯 Keeper Mode';
     a.innerHTML=`<div class="lap-grid">
@@ -350,7 +353,8 @@ function render(){
         <input id="lnk" type="text" readonly value="${esc(link)}" aria-label="Game link"><button id="copy" class="alt">Copy invite link</button>
         <p class="meta">1–${V.max} • ${V.roundsTotal} rounds • ${V.timerSec?V.timerSec+'s timer':'No timer'} • ${V.hotCold?'Hot/Cold ON':'Hot/Cold OFF'}</p>
         ${err()}
-        ${isHost?`<button id="start" ${canStart?'':'disabled'}>${canStart?'Start game':'Waiting for at least 2 players…'}</button>`:'<p class="or">Waiting for host to start the game…</p>'}
+        <button id="ready" class="${meP.ready!==false?'alt':''}">${meP.ready!==false?'⏳ Set Not Ready':'✅ I’m Ready!'}</button>
+        ${isHost?`<button id="start" ${canStart?'':'disabled'}>${V.players.length<2?'Waiting for at least 2 players…':allReady?'Start game':'Waiting for everyone to be ready…'}</button>`:'<p class="or">Waiting for host to start the game…</p>'}
         <button id="exit" class="alt">Leave</button>
       </div>
       <div class="col scroll-col">
@@ -359,7 +363,7 @@ function render(){
           <div class="cap-top"><span>${V.players.length} of ${cap} joined</span><span>${spots?`${spots} ${spots===1?'spot':'spots'} left`:'Room full'}</span></div>
           <div class="cap-bar"><div class="cap-fill" style="width:${(V.players.length/cap*100)}%"></div></div>
         </div>
-        <ul>${V.players.map(p=>`<li style="--c:${pcol(p.id)}"><span>${esc(p.name)}${p.id===0?' (Host)':''}${p.id===me?' • You':''}</span><span>${p.trophies?`🏆 ${p.trophies}`:'Ready'}</span></li>`).join('')}</ul>
+        <ul>${V.players.map(p=>`<li style="--c:${pcol(p.id)}"><span>${esc(p.name)}${p.id===0?' (Host)':''}${p.id===me?' • You':''}${p.trophies?` • 🏆${p.trophies}`:''}</span><span>${p.ready!==false?'✅ Ready':'⏳ Not Ready'}</span></li>`).join('')}</ul>
       </div>
     </div>`;
   }
@@ -430,9 +434,9 @@ function render(){
       </div>`;
   }
   else if(V.phase==='step_end'){
-    const lastR=V.roundHistory[V.roundHistory.length-1];
-    const w=lastR?lastR.winner:0;
-    const kIdx=V.players.findIndex(p=>p.id===V.keeper);
+    const lastR=(V.roundHistory&&V.roundHistory[V.roundHistory.length-1])||{secret:'?',winner:0};
+    const w=lastR.winner;
+    const kIdx=Math.max(0,V.players.findIndex(p=>p.id===V.keeper));
     const nxtK=V.players[(kIdx+1)%V.players.length].id;
     a.innerHTML=`<div class="lap-grid">
       <div class="col">
@@ -449,8 +453,8 @@ function render(){
     </div>`;
   }
   else if(V.phase==='round_end'){
-    const lastR=V.roundHistory[V.roundHistory.length-1];
-    const w=lastR?lastR.winner:0;
+    const lastR=(V.roundHistory&&V.roundHistory[V.roundHistory.length-1])||{secret:'?',winner:0};
+    const w=lastR.winner;
     const draw=w===-1;
     const headline=draw?'Round tied!':(w===me?'You won the round!':esc(nm(w))+' won the round');
     a.innerHTML=`<div class="lap-grid">
@@ -486,6 +490,10 @@ function render(){
     </div>`;
   }
 
+  }catch(errRender){
+    a.innerHTML=`<p class="err">Something went wrong rendering the screen.</p><button id="exit" class="alt">Back to Home</button>`;
+  }
+
   for(const id in keep){const e=document.getElementById(id);if(e&&e.tagName!=='BUTTON'&&e.type!=='checkbox'&&(e.tagName==='SELECT'||!e.value))e.value=keep[id];}
   if(act){const e=document.getElementById(act);if(e)e.focus();}
   syncPresets();
@@ -509,6 +517,7 @@ document.addEventListener('click',e=>{
   });
   if(b.id==='join')return run(async()=>{code=$('#jc').value.trim().toUpperCase();const r=await api('/api/join',{name:$('#nm').value.trim()}).catch(x=>{code=null;throw x;});enter(r.code,r.me);});
   if(b.id==='copy')return navigator.clipboard.writeText($('#lnk').value).then(()=>{b.textContent='Copied!';}).catch(()=>$('#lnk').select());
+  if(b.id==='ready')return run(async()=>{const r=await api('/api/ready',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
   if(b.id==='start')return run(async()=>{const r=await api('/api/start',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
   if(b.id==='lock')return run(async()=>{const r=await api('/api/set',{number:Number($('#sec').value)});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
   if(b.id==='dd')return run(async()=>{const r=await api('/api/doubledown',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
