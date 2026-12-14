@@ -123,6 +123,10 @@ def start_round(room):
     starter = (room["round"] - 1) % n
     room["log"] = []
     room["secret"] = None
+    room["secrets"] = [None, None]
+    room["hits"] = [False, False]
+    room["final"] = False
+    room["starter"] = starter
     for p in room["players"]:
         p["ddArmed"] = False
     if room["mode"] == "race":
@@ -131,6 +135,11 @@ def start_round(room):
         room["turn"] = starter
         room["phase"] = "playing"
         room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+    elif room["mode"] == "duel":
+        room["keeper"] = None
+        room["turn"] = starter
+        room["phase"] = "setting"
+        room["turnDeadline"] = None
     else:
         room["keeper"] = starter
         room["turn"] = (starter + 1) % n
@@ -142,10 +151,15 @@ def finish_round(room, winner, deltas):
     room["turnDeadline"] = None
     for p in room["players"]:
         p["ddArmed"] = False
+    secret_label = (
+        f"{room['secrets'][0]} / {room['secrets'][1]}"
+        if room["mode"] == "duel"
+        else room["secret"]
+    )
     room["roundHistory"].append({
         "round": room["round"],
         "winner": winner,
-        "secret": room["secret"],
+        "secret": secret_label,
         "deltas": [{"p": pid, "delta": d} for pid, d in deltas.items() if d != 0],
     })
     if room["round"] >= room["roundsTotal"]:
@@ -170,6 +184,22 @@ def advance_turn_after_miss(room, now=None):
     n = len(room["players"])
     if room["mode"] == "race":
         room["turn"] = (room["turn"] + 1) % n
+        room["turnDeadline"] = now + room["timerSec"] if room["timerSec"] > 0 else None
+        return
+
+    if room["mode"] == "duel":
+        starter = room.get("starter", 0)
+        cur = room["turn"]
+        if cur != starter and room.get("final"):
+            pts = max(1, 6 - guesses_used(room, starter))
+            if room["players"][starter]["ddArmed"]:
+                pts *= 2
+            deltas = {starter: pts}
+            room["players"][starter]["score"] += pts
+            apply_dd_penalties(room, starter, deltas)
+            finish_round(room, starter, deltas)
+            return
+        room["turn"] = 1 - cur
         room["turnDeadline"] = now + room["timerSec"] if room["timerSec"] > 0 else None
         return
 
@@ -213,6 +243,7 @@ def view(room, me):
         room["mode"] == "keeper" and me == room["keeper"] and room["phase"] == "playing"
     )
     recent_reactions = [r for r in room.get("reactions", []) if now - r["ts"] <= 5.0]
+    duel_secrets = room.get("secrets", [None, None])
     return {
         "code": room["code"],
         "mode": room["mode"],
@@ -230,6 +261,10 @@ def view(room, me):
         "roundHistory": room["roundHistory"],
         "reactions": recent_reactions,
         "secret": room["secret"] if show_secret else None,
+        "youSet": duel_secrets[1 - me] is not None if room["mode"] == "duel" and me < 2 else False,
+        "oppSet": duel_secrets[me] is not None if room["mode"] == "duel" and me < 2 else False,
+        "final": room.get("final", False),
+        "duelSecrets": duel_secrets if room["mode"] == "duel" and room["phase"] in ("round_end", "ended") else None,
     }
 
 
@@ -248,7 +283,7 @@ def create():
     rounds = data.get("rounds", 5)
     timer = data.get("timer", 0)
     hot_cold = bool(data.get("hotCold", True))
-    if mode not in ("race", "keeper") or not valid_number(high, 100000) or high < 2:
+    if mode not in ("race", "keeper", "duel") or not valid_number(high, 100000) or high < 2:
         return fail("Choose a mode and a highest number between 2 and 100000.")
     if rounds not in (3, 5, 8, 10):
         return fail("Choose 3, 5, 8, or 10 rounds.")
@@ -291,8 +326,9 @@ def join():
             return fail("We couldn’t find a game with that code.", 404)
         if room["phase"] != "lobby":
             return fail("This game has already started.")
-        if len(room["players"]) >= MAX_PLAYERS:
-            return fail("This game is full.")
+        cap = 2 if room["mode"] == "duel" else MAX_PLAYERS
+        if len(room["players"]) >= cap:
+            return fail("Duel mode is for 2 players only." if room["mode"] == "duel" else "This game is full.")
         pid = len(room["players"])
         name = (data.get("name") or f"Player {pid + 1}").strip()[:14] or f"Player {pid + 1}"
         room["players"].append({
@@ -352,16 +388,25 @@ def set_secret():
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
-        if room["mode"] != "keeper" or room["phase"] != "setting":
+        if room["phase"] != "setting" or room["mode"] not in ("keeper", "duel"):
             return fail("You can’t choose a number right now.")
-        if me != room["keeper"]:
-            return fail("Only the keeper chooses the number.")
         if not valid_number(data.get("number"), room["max"]):
             return fail(f"Enter a whole number from 1 to {room['max']}.")
-        room["secret"] = data["number"]
-        room["phase"] = "playing"
-        room["turn"] = (room["keeper"] + 1) % len(room["players"])
-        room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+        if room["mode"] == "duel":
+            if room["secrets"][1 - me] is not None:
+                return fail("You already chose your number.")
+            room["secrets"][1 - me] = data["number"]
+            if all(s is not None for s in room["secrets"]):
+                room["phase"] = "playing"
+                room["turn"] = room.get("starter", 0)
+                room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+        else:
+            if me != room["keeper"]:
+                return fail("Only the keeper chooses the number.")
+            room["secret"] = data["number"]
+            room["phase"] = "playing"
+            room["turn"] = (room["keeper"] + 1) % len(room["players"])
+            room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
         room["updated"] = time.time()
         save_room(room)
         return jsonify(ok=True)
@@ -405,17 +450,42 @@ def guess():
         if not valid_number(n, room["max"]):
             return fail(f"Enter a whole number from 1 to {room['max']}.")
 
-        target = room["secret"]
+        target = room["secrets"][me] if room["mode"] == "duel" else room["secret"]
         guess_num = guesses_used(room, me) + 1
         if n == target:
             room["log"].append({"p": me, "n": n, "res": "hit", "heat": None})
-            pts = max(1, 6 - guess_num)
-            if room["players"][me]["ddArmed"]:
-                pts *= 2
-            deltas = {me: pts}
-            room["players"][me]["score"] += pts
-            apply_dd_penalties(room, me, deltas)
-            finish_round(room, me, deltas)
+            if room["mode"] == "duel":
+                room["hits"][me] = True
+                starter = room.get("starter", 0)
+                if me == starter:
+                    room["final"] = True
+                    room["turn"] = 1 - starter
+                    room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+                elif room["hits"][starter]:
+                    deltas = {}
+                    for pid in (0, 1):
+                        pts = max(1, 6 - guesses_used(room, pid))
+                        if room["players"][pid]["ddArmed"]:
+                            pts *= 2
+                        room["players"][pid]["score"] += pts
+                        deltas[pid] = pts
+                    finish_round(room, -1, deltas)
+                else:
+                    pts = max(1, 6 - guess_num)
+                    if room["players"][me]["ddArmed"]:
+                        pts *= 2
+                    deltas = {me: pts}
+                    room["players"][me]["score"] += pts
+                    apply_dd_penalties(room, me, deltas)
+                    finish_round(room, me, deltas)
+            else:
+                pts = max(1, 6 - guess_num)
+                if room["players"][me]["ddArmed"]:
+                    pts *= 2
+                deltas = {me: pts}
+                room["players"][me]["score"] += pts
+                apply_dd_penalties(room, me, deltas)
+                finish_round(room, me, deltas)
         else:
             res = "higher" if n < target else "lower"
             heat = calc_heat(n, target, room["max"]) if room["hotCold"] else None

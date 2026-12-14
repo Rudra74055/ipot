@@ -179,8 +179,9 @@ function render(){
       ${pre?`<p class="or" style="margin-top:16px">Invited to game <b>${esc(pre)}</b></p><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" value="${esc(pre)}"><button id="join">Join game</button>${err()}<div class="or">or start your own game below</div>`:''}
       <label>Mode</label>
       <div class="modes">
-        <button class="mode" data-mode="race" aria-pressed="${hm==='race'}"><b>Race</b><span>One secret number. Everyone guesses in turn — first to find it wins.</span></button>
-        <button class="mode" data-mode="keeper" aria-pressed="${hm==='keeper'}"><b>Keeper</b><span>One player picks the secret number each round. Others get 6 guesses each.</span></button>
+        <button class="mode" data-mode="race" aria-pressed="${hm==='race'}"><b>Race (2–8 players)</b><span>One secret number. Everyone guesses in turn — first to find it wins.</span></button>
+        <button class="mode" data-mode="keeper" aria-pressed="${hm==='keeper'}"><b>Keeper (2–8 players)</b><span>One player picks the secret number each round. Others get 6 guesses each.</span></button>
+        <button class="mode" data-mode="duel" aria-pressed="${hm==='duel'}"><b>Duel (2 players)</b><span>You each pick a secret number for the other. First to guess theirs wins.</span></button>
       </div>
       <div class="grid2">
         <div><label for="mx">Numbers 1 to</label><select id="mx">${[50,100,500,1000].map(v=>`<option ${v===100?'selected':''}>${v}</option>`).join('')}</select></div>
@@ -196,31 +197,42 @@ function render(){
   else if(V.phase==='lobby'){
     const link=location.origin+location.pathname+'?room='+V.code;
     const isHost=me===0,canStart=V.players.length>=2;
-    a.innerHTML=`<div class="turn" style="--pc:${pcol(0)}"><div class="sub">Game Lobby</div><div class="who">${V.mode==='race'?'Race Mode':'Keeper Mode'}</div></div>
+    const modeLabel=V.mode==='race'?'Race Mode':V.mode==='duel'?'Duel Mode (2P)':'Keeper Mode';
+    a.innerHTML=`<div class="turn" style="--pc:${pcol(0)}"><div class="sub">Game Lobby</div><div class="who">${modeLabel}</div></div>
       <div class="code">${esc(V.code)}</div>
       <input id="lnk" type="text" readonly value="${esc(link)}" aria-label="Game link"><button id="copy" class="alt">Copy invite link</button>
       <p class="meta">1–${V.max} • ${V.roundsTotal} rounds • ${V.timerSec?V.timerSec+'s timer':'No timer'} • ${V.hotCold?'Hot/Cold ON':'Hot/Cold OFF'}</p>
-      <h3>Players (${V.players.length}/8)</h3>
+      <h3>Players (${V.players.length}/${V.mode==='duel'?2:8})</h3>
       <ul>${V.players.map(p=>`<li style="--c:${pcol(p.id)}"><span>${esc(p.name)}${p.id===0?' (Host)':''}${p.id===me?' • You':''}</span><span>${p.trophies?`🏆 ${p.trophies}`:'Ready'}</span></li>`).join('')}</ul>
       ${err()}
       ${isHost?`<button id="start" ${canStart?'':'disabled'}>${canStart?'Start game':'Waiting for at least 2 players…'}</button>`:'<p class="or">Waiting for host to start the game…</p>'}
       <button id="exit" class="alt">Leave</button>`;
   }
   else if(V.phase==='setting'){
-    const isKeeper=me===V.keeper;
-    a.innerHTML=`${scoreboardHtml()}
-      <div class="turn" style="--pc:${pcol(V.keeper)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Keeper</div><div class="who">${isKeeper?'Pick a secret number':esc(nm(V.keeper))+' is picking…'}</div></div>
-      ${isKeeper?`<p>Whole number from 1 to ${V.max}. Everyone else gets 6 guesses each.</p>
-        <div class="row" style="--pc:${pcol(me)}"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`
-      :'<p>Hang tight while the keeper picks a number.</p>'}
-      ${reactBar()}`;
+    if(V.mode==='duel'){
+      a.innerHTML=`${scoreboardHtml()}
+        <div class="turn" style="--pc:${pcol(me)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Duel</div><div class="who">${V.youSet?'Number locked in':'Pick a number for '+esc(nm(1-me))}</div></div>
+        ${V.youSet?`<p>${V.oppSet?'Starting round…':'Waiting for '+esc(nm(1-me))+' to pick their number.'}</p>`
+        :`<p>Whole number from 1 to ${V.max}. It stays hidden until the end of the round.</p>
+          <div class="row" style="--pc:${pcol(me)}"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`}
+        ${reactBar()}`;
+    }else{
+      const isKeeper=me===V.keeper;
+      a.innerHTML=`${scoreboardHtml()}
+        <div class="turn" style="--pc:${pcol(V.keeper)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Keeper</div><div class="who">${isKeeper?'Pick a secret number':esc(nm(V.keeper))+' is picking…'}</div></div>
+        ${isKeeper?`<p>Whole number from 1 to ${V.max}. Everyone else gets 6 guesses each.</p>
+          <div class="row" style="--pc:${pcol(me)}"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`
+        :'<p>Hang tight while the keeper picks a number.</p>'}
+        ${reactBar()}`;
+    }
   }
   else if(V.phase==='playing'){
     const mine=V.turn===me,meP=V.players[me];
+    const rel=V.mode==='duel'?V.log.filter(g=>g.p===me):V.log;
     let lo=1,hi=V.max;
-    V.log.forEach(g=>{if(g.res==='higher')lo=Math.max(lo,g.n+1);if(g.res==='lower')hi=Math.min(hi,g.n-1);});
+    rel.forEach(g=>{if(g.res==='higher')lo=Math.max(lo,g.n+1);if(g.res==='lower')hi=Math.min(hi,g.n-1);});
     const pos=n=>((n-1)/Math.max(1,V.max-1))*100;
-    const dots=V.log.filter(g=>g.n!==null).map(g=>`<i class="dot" style="left:${pos(g.n)}%;background:${pcol(g.p)}"></i>`).join('');
+    const dots=rel.filter(g=>g.n!==null).map(g=>`<i class="dot" style="left:${pos(g.n)}%;background:${pcol(g.p)}"></i>`).join('');
     const rows=V.log.slice().reverse().map(g=>{
       if(g.res==='timeout')return `<li style="--c:${pcol(g.p)}"><span>${g.p===me?'You':esc(nm(g.p))} ran out of time</span><span>Skipped</span></li>`;
       const hint=g.res==='hit'?'Correct!':(g.res==='higher'?'Go higher ↑':'Go lower ↓')+(g.heat?` • ${g.heat}`:'');
@@ -229,7 +241,8 @@ function render(){
     const tleft=V.turnLeft!==null?`<span id="tleft">${Math.ceil(V.turnLeft)}s</span>`:'';
     const tbar=V.turnLeft!==null?`<div class="tbar"><div id="tfill" class="tfill" style="width:${(V.turnLeft/V.timerSec*100)}%"></div></div>`:'';
     const usedByMe=V.log.filter(g=>g.p===me).length;
-    const sub=V.mode==='keeper'&&me===V.keeper?`You are Keeper (Secret: ${V.secret})`:`Round ${V.round}/${V.roundsTotal}${V.mode==='keeper'&&me!==V.keeper?` • Guesses left: ${6-usedByMe}`:''}`;
+    const finalNote=V.mode==='duel'&&V.final?(mine?' • Last turn to tie!':' • Opponent’s last turn'):'';
+    const sub=V.mode==='keeper'&&me===V.keeper?`You are Keeper (Secret: ${V.secret})`:`Round ${V.round}/${V.roundsTotal}${V.mode==='keeper'&&me!==V.keeper?` • Guesses left: ${6-usedByMe}`:''}${finalNote}`;
 
     a.innerHTML=`${scoreboardHtml()}
       <div class="turn" style="--pc:${pcol(V.turn)}"><div class="sub">${sub} ${tleft}</div><div class="who">${mine?'Your turn':esc(nm(V.turn))+'’s turn'}</div>${tbar}</div>
@@ -244,8 +257,10 @@ function render(){
   else if(V.phase==='round_end'){
     const lastR=V.roundHistory[V.roundHistory.length-1];
     const w=lastR?lastR.winner:0;
+    const draw=w===-1;
+    const headline=draw?'Round tied!':(w===me?'You won the round!':esc(nm(w))+' won the round');
     a.innerHTML=`${scoreboardHtml()}
-      <div class="turn" style="--pc:${pcol(w)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Number was ${lastR.secret}</div><div class="who">${w===me?'You won the round!':esc(nm(w))+' won the round'}</div></div>
+      <div class="turn" style="--pc:${pcol(draw?0:w)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Number${V.mode==='duel'?'s':''}: ${lastR.secret}</div><div class="who">${headline}</div></div>
       ${reactBar()}
       ${roundHistoryHtml()}
       ${me===0?`<button id="next">Start Round ${V.round+1}</button>`:`<p class="or">Waiting for host to start Round ${V.round+1}…</p>`}`;
