@@ -198,13 +198,19 @@ async function api(path,body){
   return j;
 }
 
-function ingestReactions(list){
+function ingestReactions(list,notices){
   const now=Date.now();
   (list||[]).forEach(r=>{
     if(!seenReacts[r.id]){
       seenReacts[r.id]=now;
       const p=V.players.find(x=>x.id===r.p);
       activeToasts.push({id:r.id,text:`${p?p.name:'Player'} ${r.emoji}`,exp:now+4000});
+    }
+  });
+  (notices||[]).forEach(n=>{
+    if(!seenReacts[n.id]){
+      seenReacts[n.id]=now;
+      activeToasts.push({id:n.id,text:`🚪 ${n.text}`,exp:now+4500});
     }
   });
   activeToasts=activeToasts.filter(t=>t.exp>now);
@@ -214,8 +220,8 @@ function applyState(v){
   if(!v)return;
   V=v;
   const hadToasts=activeToasts.length;
-  ingestReactions(v.reactions);
-  const j=JSON.stringify({...v,turnLeft:null,reactions:null});
+  ingestReactions(v.reactions,v.notices);
+  const j=JSON.stringify({...v,turnLeft:null,reactions:null,notices:null});
   if(j!==last||activeToasts.length!==hadToasts){last=j;render();}
 }
 
@@ -353,6 +359,7 @@ function render(){
         <input id="lnk" type="text" readonly value="${esc(link)}" aria-label="Game link"><button id="copy" class="alt">Copy invite link</button>
         <p class="meta">1–${V.max} • ${V.roundsTotal} rounds • ${V.timerSec?V.timerSec+'s timer':'No timer'} • ${V.hotCold?'Hot/Cold ON':'Hot/Cold OFF'}</p>
         ${err()}
+        <div class="toasts">${activeToasts.map(t=>`<span class="toast">${esc(t.text)}</span>`).join('')}</div>
         <button id="ready" class="${meP.ready!==false?'alt':''}">${meP.ready!==false?'⏳ Set Not Ready':'✅ I’m Ready!'}</button>
         ${isHost?`<button id="start" ${canStart?'':'disabled'}>${V.players.length<2?'Waiting for at least 2 players…':allReady?'Start game':'Waiting for everyone to be ready…'}</button>`:'<p class="or">Waiting for host to start the game…</p>'}
         <button id="exit" class="alt">Leave</button>

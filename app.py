@@ -372,6 +372,7 @@ def view(room, me):
         room["mode"] == "keeper" and me == room["keeper"] and room["phase"] == "playing"
     )
     recent_reactions = [r for r in room.get("reactions", []) if now - r["ts"] <= 5.0]
+    recent_notices = [n for n in room.get("notices", []) if now - n["ts"] <= 6.0]
     duel_secrets = room.get("secrets", [None, None])
     pids = [p["id"] for p in room["players"]]
     d_idx = pids.index(me) if room["mode"] == "duel" and me in pids and len(pids) == 2 else None
@@ -393,6 +394,7 @@ def view(room, me):
         "log": room["log"],
         "roundHistory": room["roundHistory"],
         "reactions": recent_reactions,
+        "notices": recent_notices,
         "vsBot": room.get("vsBot", False),
         "secret": room["secret"] if show_secret else None,
         "youSet": duel_secrets[1 - d_idx] is not None if d_idx is not None else False,
@@ -566,11 +568,16 @@ def state():
                 p["lastSeen"] = now
                 dirty = True
             before = len(room["players"])
-            room["players"] = [
+            stale = [
                 pl for pl in room["players"]
-                if pl["id"] == 0 or now - pl.get("lastSeen", room["updated"]) <= LOBBY_TIMEOUT
+                if pl["id"] != 0 and now - pl.get("lastSeen", room["updated"]) > LOBBY_TIMEOUT
             ]
-            if len(room["players"]) != before:
+            if stale:
+                room["players"] = [pl for pl in room["players"] if pl not in stale]
+                recent_n = [n for n in room.get("notices", []) if now - n["ts"] <= 6.0]
+                for pl in stale:
+                    recent_n.append({"id": f"{now:.3f}-{pl['id']}-left", "text": f"{pl['name']} left the game", "ts": now})
+                room["notices"] = recent_n[-8:]
                 dirty = True
         if advance_if_timed_out(room):
             dirty = True
@@ -755,12 +762,18 @@ def leave_room():
             return jsonify(ok=True)
         if room["phase"] == "playing" and room["turn"] == me:
             advance_turn_after_miss(room)
+        leaving = player_by_id(room, me)
         room["players"] = [p for p in room["players"] if p["id"] != me]
+        now = time.time()
+        recent_n = [n for n in room.get("notices", []) if now - n["ts"] <= 6.0]
+        if leaving:
+            recent_n.append({"id": f"{now:.3f}-{me}-left", "text": f"{leaving['name']} left the game", "ts": now})
+        room["notices"] = recent_n[-8:]
         if room["mode"] == "keeper" and room["keeper"] == me and room["phase"] in ("setting", "playing", "step_end"):
             if room.get("keeperStep", 0) >= len(room["players"]):
                 room["keeperStep"] = 0
             start_step(room)
-        room["updated"] = time.time()
+        room["updated"] = now
         save_room(room)
         return jsonify(ok=True)
 
