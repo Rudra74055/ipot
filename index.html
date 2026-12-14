@@ -155,7 +155,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const EMOJIS=['😂','🔥','😱','👏','🤔','💀'];
 const pcol=i=>`var(--c${i%8})`;
 
-let code=null,me=null,V=null,last='',timer=null,tickTimer=null,msg='',hm='race',hc=true;
+let code=null,me=null,V=null,last='',timer=null,tickTimer=null,msg='',hm='race',hc=true,pollGen=0;
 let pre=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,4);
 let seenReacts={},activeToasts=[],prevRange={key:null,lo:1,hi:100,dots:0};
 function syncPresets(){const v=$('#mx')?$('#mx').value:'';document.querySelectorAll('.presets button').forEach(x=>x.classList.toggle('sel',x.dataset.max===v));}
@@ -164,7 +164,7 @@ try{const s=JSON.parse(sessionStorage.getItem('hl2')||'null');if(s){code=s.code;
 function save(){try{sessionStorage.setItem('hl2',JSON.stringify(code?{code,me}:null));}catch(e){}}
 
 async function api(path,body){
-  const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify({...body,code,me}):undefined});
+  const r=await fetch(path,{method:body?'POST':'GET',cache:'no-store',headers:{'Content-Type':'application/json'},body:body?JSON.stringify({...body,code,me}):undefined});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const e=new Error(j.error||'Something went wrong.');e.status=r.status;throw e;}
   return j;
@@ -182,17 +182,26 @@ function ingestReactions(list){
   activeToasts=activeToasts.filter(t=>t.exp>now);
 }
 
+function applyState(v){
+  if(!v)return;
+  V=v;
+  const hadToasts=activeToasts.length;
+  ingestReactions(v.reactions);
+  const j=JSON.stringify({...v,turnLeft:null,reactions:null});
+  if(j!==last||activeToasts.length!==hadToasts||activeToasts.length>0){last=j;render();}
+}
+
 async function poll(){
   clearTimeout(timer);if(!code)return;
+  const gen=++pollGen;
   try{
     const v=await api(`/api/state?code=${code}&me=${me}`);
-    V=v;ingestReactions(v.reactions);
-    const j=JSON.stringify({...v,turnLeft:null});
-    if(j!==last||v.turnLeft!==null){last=j;render();}
+    if(gen!==pollGen||!code)return;
+    applyState(v);
   }catch(e){
     if(e.status===404||e.status===400)return leave('That game has ended or you were disconnected.');
   }
-  timer=setTimeout(poll,1500);
+  if(gen===pollGen&&code)timer=setTimeout(poll,550);
 }
 
 function startTick(){
@@ -451,7 +460,7 @@ document.addEventListener('click',e=>{
   popBtn(b);
   if(b.dataset.mode){hm=b.dataset.mode;return render();}
   if(b.dataset.max){$('#mx').value=b.dataset.max;syncPresets();return;}
-  if(b.dataset.react)return run(async()=>{await api('/api/react',{emoji:b.dataset.react});poll();});
+  if(b.dataset.react)return run(async()=>{const r=await api('/api/react',{emoji:b.dataset.react});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
   if(b.id==='create'||b.id==='vsbot')return run(async()=>{
     hc=$('#hc')?$('#hc').checked:hc;
     const r=await api('/api/create',{name:$('#nm').value.trim(),mode:hm,max:+$('#mx').value,rounds:+$('#rds').value,timer:+$('#tmr').value,hotCold:hc,vsBot:b.id==='vsbot'});
@@ -459,17 +468,18 @@ document.addEventListener('click',e=>{
   });
   if(b.id==='join')return run(async()=>{code=$('#jc').value.trim().toUpperCase();const r=await api('/api/join',{name:$('#nm').value.trim()}).catch(x=>{code=null;throw x;});enter(r.code,r.me);});
   if(b.id==='copy')return navigator.clipboard.writeText($('#lnk').value).then(()=>{b.textContent='Copied!';}).catch(()=>$('#lnk').select());
-  if(b.id==='start')return run(async()=>{await api('/api/start',{});last='';poll();});
-  if(b.id==='lock')return run(async()=>{await api('/api/set',{number:Number($('#sec').value)});last='';poll();});
-  if(b.id==='dd')return run(async()=>{await api('/api/doubledown',{});last='';poll();});
-  if(b.id==='go')return run(async()=>{await api('/api/guess',{number:Number($('#g').value)});last='';poll();});
-  if(b.id==='next')return run(async()=>{await api('/api/next',{});last='';poll();});
-  if(b.id==='again')return run(async()=>{await api('/api/rematch',{});last='';poll();});
+  if(b.id==='start')return run(async()=>{const r=await api('/api/start',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
+  if(b.id==='lock')return run(async()=>{const r=await api('/api/set',{number:Number($('#sec').value)});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
+  if(b.id==='dd')return run(async()=>{const r=await api('/api/doubledown',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
+  if(b.id==='go')return run(async()=>{const r=await api('/api/guess',{number:Number($('#g').value)});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
+  if(b.id==='next')return run(async()=>{const r=await api('/api/next',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
+  if(b.id==='again')return run(async()=>{const r=await api('/api/rematch',{});pollGen++;applyState(r.state);clearTimeout(timer);timer=setTimeout(poll,550);});
   if(b.id==='exit')return (async()=>{if(code&&me!==null)await api('/api/leave',{}).catch(()=>{});leave('');})();
 });
 document.addEventListener('input',e=>{if(e.target.id==='mx')syncPresets();});
 document.addEventListener('change',e=>{if(e.target.id==='hc')hc=e.target.checked;});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.target.id;if(id==='g')$('#go').click();if(id==='sec')$('#lock').click();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&code)poll();});
 try{render();if(code)poll();}catch(e){leave('Session reset. Please rejoin or create a game.');}
 </script>
 </body>

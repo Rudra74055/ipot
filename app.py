@@ -404,6 +404,13 @@ def view(room, me):
 
 # ---------- routes ----------
 
+@app.after_request
+def no_cache(resp):
+    if request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
+
+
 @app.get("/")
 def home():
     return send_from_directory(HERE, "index.html")
@@ -519,7 +526,7 @@ def start_game():
         start_round(room)
         room["updated"] = time.time()
         save_room(room)
-        return jsonify(ok=True)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.get("/api/state")
@@ -586,7 +593,7 @@ def set_secret():
         run_bot(room)
         room["updated"] = time.time()
         save_room(room)
-        return jsonify(ok=True)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.post("/api/doubledown")
@@ -613,7 +620,7 @@ def doubledown():
         p["ddArmed"] = True
         room["updated"] = time.time()
         save_room(room)
-        return jsonify(ok=True)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.post("/api/guess")
@@ -636,7 +643,7 @@ def guess():
         run_bot(room)
         room["updated"] = time.time()
         save_room(room)
-        return jsonify(ok=True)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.post("/api/next")
@@ -663,7 +670,7 @@ def next_round():
             run_bot(room)
             room["updated"] = time.time()
             save_room(room)
-        return jsonify(ok=True)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.post("/api/rematch")
@@ -687,7 +694,7 @@ def rematch():
             run_bot(room)
             room["updated"] = time.time()
             save_room(room)
-        return jsonify(ok=True)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.post("/api/react")
@@ -712,7 +719,7 @@ def react():
         room["reactions"] = recent[-12:]
         room["updated"] = now
         save_room(room)
-        return jsonify(ok=True)
+        return jsonify(ok=True, state=view(room, me))
 
 
 @app.post("/api/leave")
