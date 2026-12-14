@@ -12,6 +12,7 @@ app = Flask(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 ROOM_TTL = 6 * 3600
+LOBBY_TIMEOUT = 10
 MAX_PLAYERS = 8
 KEEPER_GUESSES = 6
 REACTIONS = ("😂", "🔥", "😱", "👏", "🤔", "💀")
@@ -345,7 +346,7 @@ def create():
             "phase": "lobby",
             "players": [{
                 "id": 0, "name": name, "score": 0, "trophies": 0,
-                "ddUsed": False, "ddArmed": False,
+                "ddUsed": False, "ddArmed": False, "lastSeen": time.time(),
             }],
             "nextPid": 1,
             "round": 0,
@@ -370,6 +371,11 @@ def join():
             return fail("We couldn’t find a game with that code.", 404)
         if room["phase"] != "lobby":
             return fail("This game has already started.")
+        now = time.time()
+        room["players"] = [
+            p for p in room["players"]
+            if p["id"] == 0 or now - p.get("lastSeen", room["updated"]) <= LOBBY_TIMEOUT
+        ]
         cap = 2 if room["mode"] == "duel" else MAX_PLAYERS
         if len(room["players"]) >= cap:
             return fail("Duel mode is for 2 players only." if room["mode"] == "duel" else "This game is full.")
@@ -378,9 +384,9 @@ def join():
         name = (data.get("name") or f"Player {len(room['players']) + 1}").strip()[:14] or f"Player {len(room['players']) + 1}"
         room["players"].append({
             "id": pid, "name": name, "score": 0, "trophies": 0,
-            "ddUsed": False, "ddArmed": False,
+            "ddUsed": False, "ddArmed": False, "lastSeen": now,
         })
-        room["updated"] = time.time()
+        room["updated"] = now
         save_room(room)
         return jsonify(code=room["code"], me=pid)
 
@@ -420,7 +426,23 @@ def state():
         me = player_index(room)
         if me is None:
             return fail("Missing player.")
+        dirty = False
+        if room["phase"] == "lobby":
+            now = time.time()
+            p = player_by_id(room, me)
+            if p and now - p.get("lastSeen", 0) >= 3:
+                p["lastSeen"] = now
+                dirty = True
+            before = len(room["players"])
+            room["players"] = [
+                pl for pl in room["players"]
+                if pl["id"] == 0 or now - pl.get("lastSeen", room["updated"]) <= LOBBY_TIMEOUT
+            ]
+            if len(room["players"]) != before:
+                dirty = True
         if advance_if_timed_out(room):
+            dirty = True
+        if dirty:
             save_room(room)
         return jsonify(view(room, me))
 

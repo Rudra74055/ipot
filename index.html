@@ -129,7 +129,7 @@ async function poll(){
     const j=JSON.stringify({...v,turnLeft:null});
     if(j!==last||v.turnLeft!==null){last=j;render();}
   }catch(e){
-    if(e.status===404)return leave('That game has ended or doesn’t exist.');
+    if(e.status===404||e.status===400)return leave('That game has ended or you were disconnected.');
   }
   timer=setTimeout(poll,1500);
 }
@@ -148,7 +148,7 @@ function startTick(){
 }
 
 function enter(c,m){code=c;me=m;V=null;last='';msg='';seenReacts={};activeToasts=[];save();render();poll();}
-function leave(m){clearTimeout(timer);clearInterval(tickTimer);code=null;me=null;V=null;last='';msg=m||'';save();render();}
+function leave(m){clearTimeout(timer);clearInterval(tickTimer);code=null;me=null;V=null;last='';pre='';msg=m||'';save();if(location.search)history.replaceState(null,'',location.pathname);render();}
 
 const nm=i=>{const p=V.players.find(x=>x.id===i);return (p&&p.name)||('Player '+(i+1));};
 const err=()=>`<div class="err" role="alert">${esc(msg)}</div>`;
