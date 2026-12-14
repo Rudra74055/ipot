@@ -54,9 +54,9 @@ def find_room(code):
     return rooms.get(code)
 
 
-def save_room(room):
+def save_room(room, ttl=ROOM_TTL):
     if KV_URL and KV_TOKEN:
-        _kv("SET", _key(room["code"]), json.dumps(room), "EX", ROOM_TTL)
+        _kv("SET", _key(room["code"]), json.dumps(room), "EX", ttl)
     else:
         rooms[room["code"]] = room
 
@@ -557,6 +557,8 @@ def state():
         room = find_room(request.args.get("code"))
         if not room:
             return fail("Game not found.", 404)
+        if room.get("closedReason"):
+            return fail(room["closedReason"], 404)
         me = player_index(room)
         if me is None:
             return fail("Missing player.")
@@ -757,12 +759,19 @@ def leave_room():
         me = player_index(room)
         if not room or me is None:
             return jsonify(ok=True)
-        if len(room["players"]) <= 1 or (room["phase"] == "lobby" and me == 0) or (room["phase"] != "lobby" and len(room["players"]) <= 2):
+        leaving = player_by_id(room, me)
+        if len(room["players"]) <= 1:
             delete_room(room["code"])
+            return jsonify(ok=True)
+        if (room["phase"] == "lobby" and me == 0) or (room["phase"] != "lobby" and len(room["players"]) <= 2):
+            who = leaving["name"] if leaving else "A player"
+            role = " (Host)" if room["phase"] == "lobby" and me == 0 else ""
+            room["closedReason"] = f"{who}{role} left the game."
+            room["updated"] = time.time()
+            save_room(room, ttl=60)
             return jsonify(ok=True)
         if room["phase"] == "playing" and room["turn"] == me:
             advance_turn_after_miss(room)
-        leaving = player_by_id(room, me)
         room["players"] = [p for p in room["players"] if p["id"] != me]
         now = time.time()
         recent_n = [n for n in room.get("notices", []) if now - n["ts"] <= 6.0]

@@ -233,7 +233,7 @@ async function poll(){
     if(gen!==pollGen||!code)return;
     applyState(v);
   }catch(e){
-    if(e.status===404||e.status===400)return leave('That game has ended or you were disconnected.');
+    if(e.status===404||e.status===400)return leave(e.message||'That game has ended or you were disconnected.');
   }
   if(gen===pollGen&&code)timer=setTimeout(poll,550);
 }
