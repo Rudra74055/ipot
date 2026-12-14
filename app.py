@@ -12,6 +12,10 @@ app = Flask(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 ROOM_TTL = 6 * 3600
+MAX_PLAYERS = 8
+KEEPER_GUESSES = 6
+REACTIONS = ("😂", "🔥", "😱", "👏", "🤔", "💀")
+
 KV_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
 KV_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN")
 
@@ -81,39 +85,152 @@ def fail(message, status=400):
     return jsonify(error=message), status
 
 
-def start_round(room):
-    """Reset a room for a fresh round (used at the start and for rematches)."""
-    room.update(log=[], hits=[False, False], final=False, winner=None,
-                turn=0, secrets=[None, None], secret=None)
-    if room["mode"] == "same":
-        room["secret"] = random.randint(1, room["max"])
-        room["phase"] = "playing"
-    else:
-        room["phase"] = "setting"   # each player picks a number for the other
-
-
 def valid_number(value, high):
     return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= high
 
 
-def view(room, me):
-    """What this player is allowed to see. Secret numbers stay hidden until the end."""
-    ended = room["phase"] == "ended"
-    return {
-        "code": room["code"], "mode": room["mode"], "max": room["max"],
-        "names": room["names"], "phase": room["phase"], "turn": room["turn"],
-        "log": room["log"], "final": room["final"], "winner": room["winner"],
-        "youSet": room["secrets"][1 - me] is not None,
-        "oppSet": room["secrets"][me] is not None,
-        "reveal": {"secret": room["secret"], "secrets": room["secrets"]} if ended else None,
-    }
-
-
-def player_index():
+def player_index(room=None):
     me = request.args.get("me", type=int)
     if me is None:
         me = (request.get_json(silent=True) or {}).get("me")
-    return me if me in (0, 1) else None
+    if not isinstance(me, int) or isinstance(me, bool) or me < 0:
+        return None
+    if room is not None and me >= len(room["players"]):
+        return None
+    return me
+
+
+def calc_heat(guess_val, secret_val, high):
+    diff = abs(guess_val - secret_val)
+    ratio = diff / max(1, high - 1)
+    if diff <= 2 or ratio <= 0.02:
+        return "🔥🔥 Burning"
+    if ratio <= 0.06:
+        return "🔥 Hot"
+    if ratio <= 0.15:
+        return "🌤️ Warm"
+    if ratio <= 0.30:
+        return "❄️ Cool"
+    return "🧊 Cold"
+
+
+def guesses_used(room, pid):
+    return sum(1 for g in room["log"] if g["p"] == pid)
+
+
+def start_round(room):
+    n = len(room["players"])
+    starter = (room["round"] - 1) % n
+    room["log"] = []
+    room["secret"] = None
+    for p in room["players"]:
+        p["ddArmed"] = False
+    if room["mode"] == "race":
+        room["keeper"] = None
+        room["secret"] = random.randint(1, room["max"])
+        room["turn"] = starter
+        room["phase"] = "playing"
+        room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+    else:
+        room["keeper"] = starter
+        room["turn"] = (starter + 1) % n
+        room["phase"] = "setting"
+        room["turnDeadline"] = None
+
+
+def finish_round(room, winner, deltas):
+    room["turnDeadline"] = None
+    for p in room["players"]:
+        p["ddArmed"] = False
+    room["roundHistory"].append({
+        "round": room["round"],
+        "winner": winner,
+        "secret": room["secret"],
+        "deltas": [{"p": pid, "delta": d} for pid, d in deltas.items() if d != 0],
+    })
+    if room["round"] >= room["roundsTotal"]:
+        room["phase"] = "ended"
+        top = max(p["score"] for p in room["players"])
+        for p in room["players"]:
+            if p["score"] == top:
+                p["trophies"] += 1
+    else:
+        room["phase"] = "round_end"
+
+
+def apply_dd_penalties(room, winner, deltas):
+    for p in room["players"]:
+        if p["id"] != winner and p["ddArmed"]:
+            p["score"] -= 1
+            deltas[p["id"]] = deltas.get(p["id"], 0) - 1
+
+
+def advance_turn_after_miss(room, now=None):
+    now = now or time.time()
+    n = len(room["players"])
+    if room["mode"] == "race":
+        room["turn"] = (room["turn"] + 1) % n
+        room["turnDeadline"] = now + room["timerSec"] if room["timerSec"] > 0 else None
+        return
+
+    keeper = room["keeper"]
+    eligible = [
+        i for i in range(n)
+        if i != keeper and guesses_used(room, i) < KEEPER_GUESSES
+    ]
+    if not eligible:
+        deltas = {keeper: 2}
+        room["players"][keeper]["score"] += 2
+        apply_dd_penalties(room, keeper, deltas)
+        finish_round(room, keeper, deltas)
+        return
+
+    nxt = (room["turn"] + 1) % n
+    while nxt not in eligible:
+        nxt = (nxt + 1) % n
+    room["turn"] = nxt
+    room["turnDeadline"] = now + room["timerSec"] if room["timerSec"] > 0 else None
+
+
+def advance_if_timed_out(room):
+    if room["phase"] != "playing" or room["timerSec"] <= 0 or not room.get("turnDeadline"):
+        return False
+    now = time.time()
+    changed = False
+    while room["phase"] == "playing" and room.get("turnDeadline") and now >= room["turnDeadline"]:
+        changed = True
+        deadline = room["turnDeadline"]
+        room["log"].append({"p": room["turn"], "n": None, "res": "timeout", "heat": None})
+        advance_turn_after_miss(room, now=deadline)
+    if changed:
+        room["updated"] = now
+    return changed
+
+
+def view(room, me):
+    now = time.time()
+    show_secret = room["phase"] in ("round_end", "ended") or (
+        room["mode"] == "keeper" and me == room["keeper"] and room["phase"] == "playing"
+    )
+    recent_reactions = [r for r in room.get("reactions", []) if now - r["ts"] <= 5.0]
+    return {
+        "code": room["code"],
+        "mode": room["mode"],
+        "max": room["max"],
+        "roundsTotal": room["roundsTotal"],
+        "round": room["round"],
+        "timerSec": room["timerSec"],
+        "hotCold": room["hotCold"],
+        "phase": room["phase"],
+        "players": room["players"],
+        "keeper": room["keeper"],
+        "turn": room["turn"],
+        "turnLeft": max(0.0, room["turnDeadline"] - now) if room.get("turnDeadline") else None,
+        "log": room["log"],
+        "roundHistory": room["roundHistory"],
+        "reactions": recent_reactions,
+        "secret": room["secret"] if show_secret else None,
+    }
 
 
 # ---------- routes ----------
@@ -126,15 +243,41 @@ def home():
 @app.post("/api/create")
 def create():
     data = request.get_json(silent=True) or {}
-    mode, high = data.get("mode"), data.get("max")
-    if mode not in ("same", "duel") or not valid_number(high, 100000) or high < 2:
+    mode = data.get("mode")
+    high = data.get("max")
+    rounds = data.get("rounds", 5)
+    timer = data.get("timer", 0)
+    hot_cold = bool(data.get("hotCold", True))
+    if mode not in ("race", "keeper") or not valid_number(high, 100000) or high < 2:
         return fail("Choose a mode and a highest number between 2 and 100000.")
+    if rounds not in (3, 5, 8, 10):
+        return fail("Choose 3, 5, 8, or 10 rounds.")
+    if timer not in (0, 20, 30, 60):
+        return fail("Choose a valid turn timer.")
+
+    name = (data.get("name") or "Player 1").strip()[:14] or "Player 1"
     with lock:
         room = create_room(lambda code: {
-            "code": code, "mode": mode, "max": high, "phase": "waiting",
-            "names": [(data.get("name") or "Player 1")[:14], None],
-            "log": [], "hits": [False, False], "final": False, "winner": None,
-            "turn": 0, "secrets": [None, None], "secret": None, "updated": time.time(),
+            "code": code,
+            "mode": mode,
+            "max": high,
+            "roundsTotal": rounds,
+            "timerSec": timer,
+            "hotCold": hot_cold,
+            "phase": "lobby",
+            "players": [{
+                "id": 0, "name": name, "score": 0, "trophies": 0,
+                "ddUsed": False, "ddArmed": False,
+            }],
+            "round": 0,
+            "keeper": None,
+            "turn": 0,
+            "turnDeadline": None,
+            "secret": None,
+            "log": [],
+            "roundHistory": [],
+            "reactions": [],
+            "updated": time.time(),
         })
     return jsonify(code=room["code"], me=0)
 
@@ -146,41 +289,101 @@ def join():
         room = find_room(data.get("code"))
         if not room:
             return fail("We couldn’t find a game with that code.", 404)
-        if room["names"][1] is not None:
-            return fail("That game already has two players.")
-        room["names"][1] = (data.get("name") or "Player 2")[:14]
+        if room["phase"] != "lobby":
+            return fail("This game has already started.")
+        if len(room["players"]) >= MAX_PLAYERS:
+            return fail("This game is full.")
+        pid = len(room["players"])
+        name = (data.get("name") or f"Player {pid + 1}").strip()[:14] or f"Player {pid + 1}"
+        room["players"].append({
+            "id": pid, "name": name, "score": 0, "trophies": 0,
+            "ddUsed": False, "ddArmed": False,
+        })
+        room["updated"] = time.time()
+        save_room(room)
+        return jsonify(code=room["code"], me=pid)
+
+
+@app.post("/api/start")
+def start_game():
+    data = request.get_json(silent=True) or {}
+    with lock:
+        room = find_room(data.get("code"))
+        me = player_index(room)
+        if not room or me is None:
+            return fail("Game not found.", 404)
+        if me != 0:
+            return fail("Only the host can start the game.")
+        if room["phase"] != "lobby":
+            return fail("Game already started.")
+        if len(room["players"]) < 2:
+            return fail("Need at least 2 players to start.")
+        room["round"] = 1
+        room["roundHistory"] = []
+        for p in room["players"]:
+            p["score"] = 0
+            p["ddUsed"] = False
+            p["ddArmed"] = False
         start_round(room)
         room["updated"] = time.time()
         save_room(room)
-        return jsonify(code=room["code"], me=1)
+        return jsonify(ok=True)
 
 
 @app.get("/api/state")
 def state():
-    room, me = find_room(request.args.get("code")), player_index()
-    if not room:
-        return fail("Game not found.", 404)
-    if me is None:
-        return fail("Missing player.")
-    return jsonify(view(room, me))
+    with lock:
+        room = find_room(request.args.get("code"))
+        if not room:
+            return fail("Game not found.", 404)
+        me = player_index(room)
+        if me is None:
+            return fail("Missing player.")
+        if advance_if_timed_out(room):
+            save_room(room)
+        return jsonify(view(room, me))
 
 
 @app.post("/api/set")
 def set_secret():
     data = request.get_json(silent=True) or {}
     with lock:
-        room, me = find_room(data.get("code")), player_index()
+        room = find_room(data.get("code"))
+        me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
-        if room["mode"] != "duel" or room["phase"] != "setting":
+        if room["mode"] != "keeper" or room["phase"] != "setting":
             return fail("You can’t choose a number right now.")
+        if me != room["keeper"]:
+            return fail("Only the keeper chooses the number.")
         if not valid_number(data.get("number"), room["max"]):
             return fail(f"Enter a whole number from 1 to {room['max']}.")
-        if room["secrets"][1 - me] is not None:
-            return fail("You already chose your number.")
-        room["secrets"][1 - me] = data["number"]
-        if all(s is not None for s in room["secrets"]):
-            room["phase"] = "playing"
+        room["secret"] = data["number"]
+        room["phase"] = "playing"
+        room["turn"] = (room["keeper"] + 1) % len(room["players"])
+        room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+        room["updated"] = time.time()
+        save_room(room)
+        return jsonify(ok=True)
+
+
+@app.post("/api/doubledown")
+def doubledown():
+    data = request.get_json(silent=True) or {}
+    with lock:
+        room = find_room(data.get("code"))
+        me = player_index(room)
+        if not room or me is None:
+            return fail("Game not found.", 404)
+        if advance_if_timed_out(room):
+            save_room(room)
+        if room["phase"] != "playing" or room["turn"] != me:
+            return fail("You can only arm Double Down on your turn.")
+        p = room["players"][me]
+        if p["ddUsed"] or p["ddArmed"]:
+            return fail("You already used Double Down this game.")
+        p["ddUsed"] = True
+        p["ddArmed"] = True
         room["updated"] = time.time()
         save_room(room)
         return jsonify(ok=True)
@@ -190,39 +393,54 @@ def set_secret():
 def guess():
     data = request.get_json(silent=True) or {}
     with lock:
-        room, me = find_room(data.get("code")), player_index()
+        room = find_room(data.get("code"))
+        me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
+        if advance_if_timed_out(room):
+            save_room(room)
         if room["phase"] != "playing" or room["turn"] != me:
             return fail("It isn’t your turn.")
         n = data.get("number")
         if not valid_number(n, room["max"]):
             return fail(f"Enter a whole number from 1 to {room['max']}.")
 
-        target = room["secret"] if room["mode"] == "same" else room["secrets"][me]
-        result = "hit" if n == target else ("higher" if n < target else "lower")
-        room["log"].append({"p": me, "n": n, "res": result})
-
-        if room["mode"] == "same":
-            if result == "hit":
-                room["winner"], room["phase"] = me, "ended"
-            else:
-                room["turn"] = 1 - me
+        target = room["secret"]
+        guess_num = guesses_used(room, me) + 1
+        if n == target:
+            room["log"].append({"p": me, "n": n, "res": "hit", "heat": None})
+            pts = max(1, 6 - guess_num)
+            if room["players"][me]["ddArmed"]:
+                pts *= 2
+            deltas = {me: pts}
+            room["players"][me]["score"] += pts
+            apply_dd_penalties(room, me, deltas)
+            finish_round(room, me, deltas)
         else:
-            if result == "hit":
-                room["hits"][me] = True
-            if me == 0:
-                room["final"] = room["hits"][0]   # player 2 gets one last turn
-                room["turn"] = 1
-            elif room["hits"][1]:
-                room["winner"] = -1 if room["hits"][0] else 1
-                room["phase"] = "ended"
-            elif room["final"]:
-                room["winner"], room["phase"] = 0, "ended"
-            else:
-                room["turn"] = 0
+            res = "higher" if n < target else "lower"
+            heat = calc_heat(n, target, room["max"]) if room["hotCold"] else None
+            room["log"].append({"p": me, "n": n, "res": res, "heat": heat})
+            advance_turn_after_miss(room)
         room["updated"] = time.time()
         save_room(room)
+        return jsonify(ok=True)
+
+
+@app.post("/api/next")
+def next_round():
+    data = request.get_json(silent=True) or {}
+    with lock:
+        room = find_room(data.get("code"))
+        me = player_index(room)
+        if not room or me is None:
+            return fail("Game not found.", 404)
+        if me != 0:
+            return fail("Only the host can start the next round.")
+        if room["phase"] == "round_end":
+            room["round"] += 1
+            start_round(room)
+            room["updated"] = time.time()
+            save_room(room)
         return jsonify(ok=True)
 
 
@@ -231,12 +449,46 @@ def rematch():
     data = request.get_json(silent=True) or {}
     with lock:
         room = find_room(data.get("code"))
-        if not room:
+        me = player_index(room)
+        if not room or me is None:
             return fail("Game not found.", 404)
+        if me != 0:
+            return fail("Only the host can start a new game.")
         if room["phase"] == "ended":
+            room["round"] = 1
+            room["roundHistory"] = []
+            for p in room["players"]:
+                p["score"] = 0
+                p["ddUsed"] = False
+                p["ddArmed"] = False
             start_round(room)
             room["updated"] = time.time()
             save_room(room)
+        return jsonify(ok=True)
+
+
+@app.post("/api/react")
+def react():
+    data = request.get_json(silent=True) or {}
+    emoji = data.get("emoji")
+    if emoji not in REACTIONS:
+        return fail("Unknown reaction.")
+    with lock:
+        room = find_room(data.get("code"))
+        me = player_index(room)
+        if not room or me is None:
+            return fail("Game not found.", 404)
+        now = time.time()
+        recent = [r for r in room.get("reactions", []) if now - r["ts"] <= 6.0]
+        recent.append({
+            "id": f"{now:.3f}-{me}-{random.randint(100, 999)}",
+            "p": me,
+            "emoji": emoji,
+            "ts": now,
+        })
+        room["reactions"] = recent[-12:]
+        room["updated"] = now
+        save_room(room)
         return jsonify(ok=True)
 
 
