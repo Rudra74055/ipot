@@ -149,6 +149,10 @@ li span:last-child{font-weight:700;white-space:nowrap;font-size:.92rem}
 @keyframes dotPop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}60%{transform:translate(-50%,-50%) scale(1.35);opacity:1}100%{transform:translate(-50%,-50%) scale(1)}}
 .or{text-align:center;color:var(--mut);margin:16px 0 0}
 .meta{font-size:.9rem;color:var(--mut);margin:4px 0 10px}
+.cap{background:var(--sf);border:2px solid var(--ln);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.cap-top{display:flex;justify-content:space-between;font-size:.88rem;font-weight:700;margin-bottom:6px}
+.cap-bar{height:7px;background:var(--ln);border-radius:999px;overflow:hidden}
+.cap-fill{height:100%;background:linear-gradient(90deg,var(--sp-cyan),var(--sp-red));transition:width .3s ease}
 .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .presets button{width:auto;margin:0;padding:5px 10px;font-size:.85rem;background:var(--sf);color:var(--ink);border:1.5px solid var(--ln);border-radius:8px;box-shadow:none}
 .presets button.sel{background:var(--sp-cyan);color:#080912;border-color:#000;box-shadow:2px 2px 0 var(--sp-red)}
@@ -300,16 +304,16 @@ function render(){
           ${pre?`<p class="or" style="margin-top:16px">Invited to game <b>${esc(pre)}</b></p><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" value="${esc(pre)}"><button id="join">Join game</button>${err()}<div class="or">or start your own game</div>`:''}
           <label>Mode</label>
           <div class="modes">
-            <button class="mode" data-mode="race" aria-pressed="${hm==='race'}"><b>Race (2–8 players)</b><span>Everyone guesses one shared number.</span></button>
-            <button class="mode" data-mode="keeper" aria-pressed="${hm==='keeper'}"><b>Keeper (2–8 players)</b><span>One player sets the number; others get 6 tries.</span></button>
-            <button class="mode" data-mode="duel" aria-pressed="${hm==='duel'}"><b>Duel (2 players)</b><span>Each player picks a secret number for the other.</span></button>
+            <button class="mode" data-mode="race" aria-pressed="${hm==='race'}"><b>🏁 Race (Max 8 players)</b><span>Everyone guesses one shared number.</span></button>
+            <button class="mode" data-mode="keeper" aria-pressed="${hm==='keeper'}"><b>🎯 Keeper (Max 8 players)</b><span>One player sets the number; others get 6 tries.</span></button>
+            <button class="mode" data-mode="duel" aria-pressed="${hm==='duel'}"><b>⚔️ Duel (Max 2 players)</b><span>Each player picks a secret number for the other.</span></button>
           </div>
           <details class="rules">
             <summary>How to play &amp; Rules</summary>
             <div class="rules-body">
-              <div><b>Race (2–8 players):</b> The game picks one hidden number. Players take turns guessing, and hints show Higher/Lower (plus Hot/Cold if enabled). First person to guess it wins the round.</div>
-              <div><b>Keeper (2–8 players):</b> Every player takes a turn as the Keeper to complete 1 round. The Keeper secretly chooses a number, and everyone else gets up to 6 guesses. If nobody finds it, the Keeper earns +2 points.</div>
-              <div><b>Duel (2 players):</b> Both players secretly pick a number for their opponent and race to guess their own target first. If the round starter guesses theirs first, the other player gets one final turn to tie.</div>
+              <div><b>🏁 Race (2–8 players):</b> The game picks one hidden number. Players take turns guessing, and hints show Higher/Lower (plus Hot/Cold if enabled). First person to guess it wins the round.</div>
+              <div><b>🎯 Keeper (2–8 players):</b> Every player takes a turn as the Keeper to complete 1 round. The Keeper secretly chooses a number, and everyone else gets up to 6 guesses. If nobody finds it, the Keeper earns +2 points.</div>
+              <div><b>⚔️ Duel (2 players):</b> Both players secretly pick a number for their opponent and race to guess their own target first. If the round starter guesses theirs first, the other player gets one final turn to tie.</div>
               <div><b>Scoring &amp; Double Down ⚡:</b> Guess it on your 1st try for 5 pts, 2nd for 4 pts, down to 1 pt. In Race &amp; Keeper, only one player can arm <b>Double Down ⚡</b> per round (once per game) — everyone sees who armed it. Win the round for 2× points, or lose 1 pt if someone else wins.</div>
               <div><b>Timer &amp; Trophies 🏆:</b> Running out of time skips your turn and counts as a guess. Highest total score after all rounds wins a 🏆 trophy that stays if you play again in the same room.</div>
             </div>
@@ -337,10 +341,11 @@ function render(){
   else if(V.phase==='lobby'){
     const link=location.origin+location.pathname+'?room='+V.code;
     const isHost=me===0,canStart=V.players.length>=2;
-    const modeLabel=V.mode==='race'?'Race Mode':V.mode==='duel'?'Duel Mode (2P)':'Keeper Mode';
+    const cap=V.mode==='duel'?2:8,spots=Math.max(0,cap-V.players.length);
+    const modeLabel=V.mode==='race'?'🏁 Race Mode':V.mode==='duel'?'⚔️ Duel Mode (2P)':'🎯 Keeper Mode';
     a.innerHTML=`<div class="lap-grid">
       <div class="col">
-        <div class="turn" style="--pc:${pcol(0)}"><div class="sub">Game Lobby</div><div class="who">${modeLabel}</div></div>
+        <div class="turn" style="--pc:${pcol(0)}"><div class="sub">Game Lobby • Max ${cap} players</div><div class="who">${modeLabel}</div></div>
         <div class="code">${esc(V.code)}</div>
         <input id="lnk" type="text" readonly value="${esc(link)}" aria-label="Game link"><button id="copy" class="alt">Copy invite link</button>
         <p class="meta">1–${V.max} • ${V.roundsTotal} rounds • ${V.timerSec?V.timerSec+'s timer':'No timer'} • ${V.hotCold?'Hot/Cold ON':'Hot/Cold OFF'}</p>
@@ -349,7 +354,11 @@ function render(){
         <button id="exit" class="alt">Leave</button>
       </div>
       <div class="col scroll-col">
-        <h3>Players (${V.players.length}/${V.mode==='duel'?2:8})</h3>
+        <h3>Room Capacity (${V.players.length}/${cap})</h3>
+        <div class="cap">
+          <div class="cap-top"><span>${V.players.length} of ${cap} joined</span><span>${spots?`${spots} ${spots===1?'spot':'spots'} left`:'Room full'}</span></div>
+          <div class="cap-bar"><div class="cap-fill" style="width:${(V.players.length/cap*100)}%"></div></div>
+        </div>
         <ul>${V.players.map(p=>`<li style="--c:${pcol(p.id)}"><span>${esc(p.name)}${p.id===0?' (Host)':''}${p.id===me?' • You':''}</span><span>${p.trophies?`🏆 ${p.trophies}`:'Ready'}</span></li>`).join('')}</ul>
       </div>
     </div>`;
