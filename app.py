@@ -437,6 +437,8 @@ def doubledown():
             return fail("Game not found.", 404)
         if advance_if_timed_out(room):
             save_room(room)
+        if room["mode"] == "duel":
+            return fail("Double Down is not available in Duel mode.")
         if room["phase"] != "playing" or room["turn"] != me:
             return fail("You can only arm Double Down on your turn.")
         p = room["players"][me]
@@ -462,6 +464,8 @@ def guess():
             return fail("Game not found.", 404)
         if advance_if_timed_out(room):
             save_room(room)
+        if room["mode"] == "duel":
+            return fail("Double Down is not available in Duel mode.")
         if room["phase"] != "playing" or room["turn"] != me:
             return fail("It isn’t your turn.")
         n = data.get("number")

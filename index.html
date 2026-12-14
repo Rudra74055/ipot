@@ -212,7 +212,7 @@ function render(){
           <div><b>Race (2–8 players):</b> The game picks one hidden number. Players take turns guessing, and hints show Higher/Lower (plus Hot/Cold if enabled). First person to guess it wins the round.</div>
           <div><b>Keeper (2–8 players):</b> Every player takes a turn as the Keeper to complete 1 round. The Keeper secretly chooses a number, and everyone else gets up to 6 guesses. If nobody finds it, the Keeper earns +2 points.</div>
           <div><b>Duel (2 players):</b> Both players secretly pick a number for their opponent and race to guess their own target first. If the round starter guesses theirs first, the other player gets one final turn to tie.</div>
-          <div><b>Scoring &amp; Double Down ⚡:</b> Guess it on your 1st try for 5 pts, 2nd for 4 pts, down to 1 pt. Only one player can arm <b>Double Down ⚡</b> per round (once per game) — everyone sees who armed it. Win the round for 2× points, or lose 1 pt if someone else wins.</div>
+          <div><b>Scoring &amp; Double Down ⚡:</b> Guess it on your 1st try for 5 pts, 2nd for 4 pts, down to 1 pt. In Race &amp; Keeper, only one player can arm <b>Double Down ⚡</b> per round (once per game) — everyone sees who armed it. Win the round for 2× points, or lose 1 pt if someone else wins.</div>
           <div><b>Timer &amp; Trophies 🏆:</b> Running out of time skips your turn and counts as a guess. Highest total score after all rounds wins a 🏆 trophy that stays if you play again in the same room.</div>
         </div>
       </details>`;
@@ -239,7 +239,8 @@ function render(){
         ${V.youSet?`<p>${V.oppSet?'Starting round…':'Waiting for '+esc(nm(1-me))+' to pick their number.'}</p>`
         :`<p>Whole number from 1 to ${V.max}. It stays hidden until the end of the round.</p>
           <div class="row" style="--pc:${pcol(me)}"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`}
-        ${reactBar()}`;
+        ${reactBar()}
+        <button id="exit" class="alt">Leave game</button>`;
     }else{
       const isKeeper=me===V.keeper;
       a.innerHTML=`${scoreboardHtml()}
@@ -247,7 +248,8 @@ function render(){
         ${isKeeper?`<p>Whole number from 1 to ${V.max}. Everyone else gets 6 guesses each.</p>
           <div class="row" style="--pc:${pcol(me)}"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`
         :'<p>Hang tight while the keeper picks a number.</p>'}
-        ${reactBar()}`;
+        ${reactBar()}
+        <button id="exit" class="alt">Leave game</button>`;
     }
   }
   else if(V.phase==='playing'){
@@ -277,9 +279,9 @@ function render(){
       <div class="track"><div class="zone" style="left:${pos(lo)}%;width:${Math.max(pos(hi)-pos(lo),2)}%"></div>${dots}</div>
       <div class="ends"><span>1</span><span>${V.max}</span></div>
       ${mine?`<div class="row" style="--pc:${pcol(me)}"><input id="g" type="number" inputmode="numeric" min="1" max="${V.max}" aria-label="Your guess"><button id="go">Guess</button></div>
-        ${!meP.ddUsed&&!meP.ddArmed&&!ddWho?'<button id="dd" class="ddbtn">⚡ Arm Double Down (2× win, −1 lose)</button>':meP.ddArmed?'<button class="ddbtn armed" disabled>⚡ Double Down Armed!</button>':''}`
+        ${V.mode!=='duel'&&!meP.ddUsed&&!meP.ddArmed&&!ddWho?'<button id="dd" class="ddbtn">⚡ Arm Double Down (2× win, −1 lose)</button>':V.mode!=='duel'&&meP.ddArmed?'<button class="ddbtn armed" disabled>⚡ Double Down Armed!</button>':''}`
       :'<p>Watching live…</p>'}
-      ${err()}${reactBar()}<ul>${rows}</ul>`;
+      ${err()}${reactBar()}<ul>${rows}</ul><button id="exit" class="alt">Leave game</button>`;
   }
   else if(V.phase==='step_end'){
     const lastR=V.roundHistory[V.roundHistory.length-1];
@@ -290,7 +292,8 @@ function render(){
       ${leaderboardHtml()}
       ${reactBar()}
       ${roundHistoryHtml()}
-      ${me===V.keeper?`<button id="next">Next Keeper: ${esc(nm(nxtK))}</button>`:`<p class="or">Waiting for ${esc(nm(V.keeper))} to pass Keeper to ${esc(nm(nxtK))}…</p>`}`;
+      ${me===V.keeper?`<button id="next">Next Keeper: ${esc(nm(nxtK))}</button>`:`<p class="or">Waiting for ${esc(nm(V.keeper))} to pass Keeper to ${esc(nm(nxtK))}…</p>`}
+      <button id="exit" class="alt">Leave game</button>`;
   }
   else if(V.phase==='round_end'){
     const lastR=V.roundHistory[V.roundHistory.length-1];
@@ -302,7 +305,8 @@ function render(){
       ${leaderboardHtml()}
       ${reactBar()}
       ${roundHistoryHtml()}
-      ${me===0?`<button id="next">Start Round ${V.round+1}</button>`:`<p class="or">Waiting for host to start Round ${V.round+1}…</p>`}`;
+      ${me===0?`<button id="next">Start Round ${V.round+1}</button>`:`<p class="or">Waiting for host to start Round ${V.round+1}…</p>`}
+      <button id="exit" class="alt">Leave game</button>`;
   }
   else{
     const top=Math.max(...V.players.map(p=>p.score));
