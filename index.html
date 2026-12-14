@@ -265,7 +265,8 @@ function render(){
       <label for="tmr">Turn timer</label>
       <select id="tmr"><option value="0">No timer</option><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select>
       <label class="chk"><input id="hc" type="checkbox" ${hc?'checked':''}><span>Hot / cold hints (🧊 Cold → 🔥🔥 Burning)</span></label>
-      <button id="create">Create game</button>
+      <button id="create">Create Multiplayer Game</button>
+      <button id="vsbot" class="alt">🤖 Play vs Computer (Spider-Bot)</button>
       ${pre?'':`<div class="or">Have a code?</div><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" placeholder="ABCD"><button id="join" class="alt">Join game</button>${err()}`}
       <details class="rules">
         <summary>How to play &amp; Rules</summary>
@@ -360,7 +361,7 @@ function render(){
       ${leaderboardHtml()}
       ${reactBar()}
       ${roundHistoryHtml()}
-      ${me===V.keeper?`<button id="next">Next Keeper: ${esc(nm(nxtK))}</button>`:`<p class="or">Waiting for ${esc(nm(V.keeper))} to pass Keeper to ${esc(nm(nxtK))}…</p>`}
+      ${me===V.keeper||(V.vsBot&&me===0)?`<button id="next">Next Keeper: ${esc(nm(nxtK))}</button>`:`<p class="or">Waiting for ${esc(nm(V.keeper))} to pass Keeper to ${esc(nm(nxtK))}…</p>`}
       <button id="exit" class="alt">Leave game</button>`;
   }
   else if(V.phase==='round_end'){
@@ -404,9 +405,9 @@ document.addEventListener('click',e=>{
   if(b.dataset.mode){hm=b.dataset.mode;return render();}
   if(b.dataset.max){$('#mx').value=b.dataset.max;syncPresets();return;}
   if(b.dataset.react)return run(async()=>{await api('/api/react',{emoji:b.dataset.react});poll();});
-  if(b.id==='create')return run(async()=>{
+  if(b.id==='create'||b.id==='vsbot')return run(async()=>{
     hc=$('#hc')?$('#hc').checked:hc;
-    const r=await api('/api/create',{name:$('#nm').value.trim(),mode:hm,max:+$('#mx').value,rounds:+$('#rds').value,timer:+$('#tmr').value,hotCold:hc});
+    const r=await api('/api/create',{name:$('#nm').value.trim(),mode:hm,max:+$('#mx').value,rounds:+$('#rds').value,timer:+$('#tmr').value,hotCold:hc,vsBot:b.id==='vsbot'});
     enter(r.code,r.me);
   });
   if(b.id==='join')return run(async()=>{code=$('#jc').value.trim().toUpperCase();const r=await api('/api/join',{name:$('#nm').value.trim()}).catch(x=>{code=null;throw x;});enter(r.code,r.me);});

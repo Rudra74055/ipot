@@ -262,6 +262,95 @@ def advance_turn_after_miss(room, now=None):
     room["turnDeadline"] = now + room["timerSec"] if room["timerSec"] > 0 else None
 
 
+def apply_guess(room, me, n):
+    pids = [p["id"] for p in room["players"]]
+    idx = pids.index(me)
+    target = room["secrets"][idx] if room["mode"] == "duel" else room["secret"]
+    guess_num = guesses_used(room, me) + 1
+    if n == target:
+        room["log"].append({"p": me, "n": n, "res": "hit", "heat": None})
+        if room["mode"] == "duel":
+            room["hits"][idx] = True
+            starter = room.get("starter", pids[0])
+            s_idx = pids.index(starter)
+            other = next((pid for pid in pids if pid != starter), starter)
+            if me == starter:
+                room["final"] = True
+                room["turn"] = other
+                room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+            elif room["hits"][s_idx]:
+                deltas = {}
+                for pid in pids:
+                    pts = max(1, 6 - guesses_used(room, pid))
+                    pl = player_by_id(room, pid)
+                    if pl["ddArmed"]:
+                        pts *= 2
+                    pl["score"] += pts
+                    deltas[pid] = pts
+                finish_round(room, -1, deltas)
+            else:
+                pts = max(1, 6 - guess_num)
+                pl = player_by_id(room, me)
+                if pl["ddArmed"]:
+                    pts *= 2
+                deltas = {me: pts}
+                pl["score"] += pts
+                apply_dd_penalties(room, me, deltas)
+                finish_round(room, me, deltas)
+        else:
+            pts = max(1, 6 - guess_num)
+            pl = player_by_id(room, me)
+            if pl["ddArmed"]:
+                pts *= 2
+            deltas = {me: pts}
+            pl["score"] += pts
+            apply_dd_penalties(room, me, deltas)
+            finish_round(room, me, deltas)
+    else:
+        res = "higher" if n < target else "lower"
+        heat = calc_heat(n, target, room["max"]) if room["hotCold"] else None
+        room["log"].append({"p": me, "n": n, "res": res, "heat": heat})
+        advance_turn_after_miss(room)
+
+
+def bot_pick_guess(room):
+    rel = [g for g in room["log"] if g["p"] == 1] if room["mode"] == "duel" else room["log"]
+    lo, hi = 1, room["max"]
+    for g in rel:
+        if g["res"] == "higher":
+            lo = max(lo, g["n"] + 1)
+        elif g["res"] == "lower":
+            hi = min(hi, g["n"] - 1)
+    mid = (lo + hi) // 2
+    span = max(0, (hi - lo) // 6)
+    return max(lo, min(hi, mid + random.randint(-span, span)))
+
+
+def run_bot(room):
+    if not room.get("vsBot"):
+        return
+    for _ in range(12):
+        if room["phase"] == "setting":
+            if room["mode"] == "duel" and room["secrets"][0] is None:
+                room["secrets"][0] = random.randint(1, room["max"])
+                if room["secrets"][1] is not None:
+                    room["phase"] = "playing"
+                    room["turn"] = room.get("starter", 0)
+                    room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+                    continue
+            elif room["mode"] == "keeper" and room["keeper"] == 1 and room["secret"] is None:
+                room["secret"] = random.randint(1, room["max"])
+                room["phase"] = "playing"
+                room["turn"] = 0
+                room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+                continue
+            break
+        elif room["phase"] == "playing" and room["turn"] == 1:
+            apply_guess(room, 1, bot_pick_guess(room))
+        else:
+            break
+
+
 def advance_if_timed_out(room):
     if room["phase"] != "playing" or room["timerSec"] <= 0 or not room.get("turnDeadline"):
         return False
@@ -304,6 +393,7 @@ def view(room, me):
         "log": room["log"],
         "roundHistory": room["roundHistory"],
         "reactions": recent_reactions,
+        "vsBot": room.get("vsBot", False),
         "secret": room["secret"] if show_secret else None,
         "youSet": duel_secrets[1 - d_idx] is not None if d_idx is not None else False,
         "oppSet": duel_secrets[d_idx] is not None if d_idx is not None else False,
@@ -334,31 +424,46 @@ def create():
     if timer not in (0, 20, 30, 60):
         return fail("Choose a valid turn timer.")
 
+    vs_bot = bool(data.get("vsBot", False))
     name = (data.get("name") or "Player 1").strip()[:14] or "Player 1"
     with lock:
-        room = create_room(lambda code: {
-            "code": code,
-            "mode": mode,
-            "max": high,
-            "roundsTotal": rounds,
-            "timerSec": timer,
-            "hotCold": hot_cold,
-            "phase": "lobby",
-            "players": [{
+        def build(code):
+            players = [{
                 "id": 0, "name": name, "score": 0, "trophies": 0,
                 "ddUsed": False, "ddArmed": False, "lastSeen": time.time(),
-            }],
-            "nextPid": 1,
-            "round": 0,
-            "keeper": None,
-            "turn": 0,
-            "turnDeadline": None,
-            "secret": None,
-            "log": [],
-            "roundHistory": [],
-            "reactions": [],
-            "updated": time.time(),
-        })
+            }]
+            if vs_bot:
+                players.append({
+                    "id": 1, "name": "Spider-Bot", "score": 0, "trophies": 0,
+                    "ddUsed": False, "ddArmed": False, "lastSeen": time.time(), "bot": True,
+                })
+            r = {
+                "code": code,
+                "mode": mode,
+                "max": high,
+                "roundsTotal": rounds,
+                "timerSec": timer,
+                "hotCold": hot_cold,
+                "vsBot": vs_bot,
+                "phase": "lobby",
+                "players": players,
+                "nextPid": 2 if vs_bot else 1,
+                "round": 0,
+                "keeper": None,
+                "turn": 0,
+                "turnDeadline": None,
+                "secret": None,
+                "log": [],
+                "roundHistory": [],
+                "reactions": [],
+                "updated": time.time(),
+            }
+            if vs_bot:
+                r["round"] = 1
+                start_round(r)
+                run_bot(r)
+            return r
+        room = create_room(build)
     return jsonify(code=room["code"], me=0)
 
 
@@ -478,6 +583,7 @@ def set_secret():
             k_idx = pids.index(room["keeper"]) if room["keeper"] in pids else 0
             room["turn"] = pids[(k_idx + 1) % len(pids)]
             room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
+        run_bot(room)
         room["updated"] = time.time()
         save_room(room)
         return jsonify(ok=True)
@@ -526,54 +632,8 @@ def guess():
         if not valid_number(n, room["max"]):
             return fail(f"Enter a whole number from 1 to {room['max']}.")
 
-        pids = [p["id"] for p in room["players"]]
-        idx = pids.index(me)
-        target = room["secrets"][idx] if room["mode"] == "duel" else room["secret"]
-        guess_num = guesses_used(room, me) + 1
-        if n == target:
-            room["log"].append({"p": me, "n": n, "res": "hit", "heat": None})
-            if room["mode"] == "duel":
-                room["hits"][idx] = True
-                starter = room.get("starter", pids[0])
-                s_idx = pids.index(starter)
-                other = next((pid for pid in pids if pid != starter), starter)
-                if me == starter:
-                    room["final"] = True
-                    room["turn"] = other
-                    room["turnDeadline"] = time.time() + room["timerSec"] if room["timerSec"] > 0 else None
-                elif room["hits"][s_idx]:
-                    deltas = {}
-                    for pid in pids:
-                        pts = max(1, 6 - guesses_used(room, pid))
-                        pl = player_by_id(room, pid)
-                        if pl["ddArmed"]:
-                            pts *= 2
-                        pl["score"] += pts
-                        deltas[pid] = pts
-                    finish_round(room, -1, deltas)
-                else:
-                    pts = max(1, 6 - guess_num)
-                    pl = player_by_id(room, me)
-                    if pl["ddArmed"]:
-                        pts *= 2
-                    deltas = {me: pts}
-                    pl["score"] += pts
-                    apply_dd_penalties(room, me, deltas)
-                    finish_round(room, me, deltas)
-            else:
-                pts = max(1, 6 - guess_num)
-                pl = player_by_id(room, me)
-                if pl["ddArmed"]:
-                    pts *= 2
-                deltas = {me: pts}
-                pl["score"] += pts
-                apply_dd_penalties(room, me, deltas)
-                finish_round(room, me, deltas)
-        else:
-            res = "higher" if n < target else "lower"
-            heat = calc_heat(n, target, room["max"]) if room["hotCold"] else None
-            room["log"].append({"p": me, "n": n, "res": res, "heat": heat})
-            advance_turn_after_miss(room)
+        apply_guess(room, me, n)
+        run_bot(room)
         room["updated"] = time.time()
         save_room(room)
         return jsonify(ok=True)
@@ -588,10 +648,11 @@ def next_round():
         if not room or me is None:
             return fail("Game not found.", 404)
         if room["phase"] == "step_end":
-            if me != room["keeper"]:
+            if me != room["keeper"] and not (room.get("vsBot") and me == 0):
                 return fail("Only the current keeper can pass the turn.")
             room["keeperStep"] = room.get("keeperStep", 0) + 1
             start_step(room)
+            run_bot(room)
             room["updated"] = time.time()
             save_room(room)
         elif room["phase"] == "round_end":
@@ -599,6 +660,7 @@ def next_round():
                 return fail("Only the host can start the next round.")
             room["round"] += 1
             start_round(room)
+            run_bot(room)
             room["updated"] = time.time()
             save_room(room)
         return jsonify(ok=True)
@@ -622,6 +684,7 @@ def rematch():
                 p["ddUsed"] = False
                 p["ddArmed"] = False
             start_round(room)
+            run_bot(room)
             room["updated"] = time.time()
             save_room(room)
         return jsonify(ok=True)
