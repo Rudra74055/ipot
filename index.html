@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Higher or Lower: Online</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#F3F5FA;--sf:#fff;--ink:#14172B;--mut:#5B6482;--ln:#D9DEEC;--p0:#2F5BFF;--p1:#FFB400;--on0:#fff;--on1:#14172B;--er:#D6264A;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10131F;--sf:#1B2033;--ink:#EEF1FA;--mut:#9AA3BC;--ln:#2D3550;--p0:#6C8CFF;--p1:#FFC233;--on0:#0B1020;--er:#FF7A93;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.45 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+#app{max-width:480px;margin:0 auto;padding:20px 18px 40px}
+h1{font-size:2.1rem;line-height:1.05;font-weight:800;margin:8px 0 6px;letter-spacing:-.02em}
+p{margin:0 0 14px;color:var(--mut)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,select{width:100%;font:inherit;font-size:1.1rem;padding:13px 14px;border-radius:12px;border:2px solid var(--ln);background:var(--sf);color:var(--ink)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button{font:inherit;font-weight:800;border:0;border-radius:12px;padding:14px 18px;cursor:pointer;background:var(--ink);color:var(--bg);width:100%;margin-top:14px;font-size:1.05rem}
+button.alt{background:transparent;color:var(--ink);border:2px solid var(--ln)}
+.modes{display:grid;gap:10px;margin-top:6px}
+.mode{margin:0;text-align:left;background:var(--sf);color:var(--ink);border:2px solid var(--ln);font-weight:600;padding:14px}
+.mode b{display:block;font-weight:800}.mode span{color:var(--mut);font-size:.92rem}
+.mode[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.turn{border-radius:18px;padding:16px 18px;background:var(--pc);color:var(--on);margin-bottom:16px}
+.who{font-size:1.8rem;font-weight:800;line-height:1.1;letter-spacing:-.02em}.sub{opacity:.88;font-size:.95rem}
+.code{font-size:3.2rem;font-weight:800;letter-spacing:.18em;margin:4px 0 8px}
+.track{position:relative;height:34px;border-radius:17px;background:var(--sf);border:2px solid var(--ln);margin:26px 6px 6px}
+.zone{position:absolute;top:0;bottom:0;border-radius:15px;background:var(--ink);opacity:.14}
+.dot{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid var(--sf)}
+.ends{display:flex;justify-content:space-between;color:var(--mut);font-size:.9rem;margin:0 6px 4px}
+.range{font-weight:800;font-size:1.15rem;margin:10px 0 0}
+.row{display:flex;gap:10px}.row input{flex:1;font-size:1.5rem;font-weight:800;text-align:center}
+.row button{width:auto;margin:0;background:var(--pc);color:var(--on)}
+.err{color:var(--er);font-weight:600;min-height:1.4em;margin:8px 0 0}
+ul{list-style:none;padding:0;margin:14px 0 0}
+li{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:var(--sf);margin-bottom:6px;border-left:6px solid var(--c)}
+li span:last-child{font-weight:800;white-space:nowrap}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.stat{background:var(--sf);border-radius:12px;padding:12px;border-top:6px solid var(--c)}.stat b{display:block;font-size:1.6rem}
+.or{text-align:center;color:var(--mut);margin:18px 0 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let code=null,me=null,V=null,last='',timer=null,msg='',hm='same',pre=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,4);
+try{const s=JSON.parse(sessionStorage.getItem('hl')||'null');if(s){code=s.code;me=s.me;}}catch(e){}
+function save(){try{sessionStorage.setItem('hl',JSON.stringify(code?{code,me}:null));}catch(e){}}
+
+async function api(path,body){
+  const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify({...body,code,me}):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error||'Something went wrong. Try again.');e.status=r.status;throw e;}
+  return j;
+}
+async function poll(){
+  clearTimeout(timer);if(!code)return;
+  try{const v=await api(`/api/state?code=${code}&me=${me}`);const j=JSON.stringify(v);if(j!==last){last=j;V=v;render();}}
+  catch(e){if(e.status===404)return leave('That game has ended or doesn’t exist.');}
+  timer=setTimeout(poll,1500);
+}
+function enter(c,m){code=c;me=m;V=null;last='';msg='';save();render();poll();}
+function leave(m){clearTimeout(timer);code=null;me=null;V=null;last='';msg=m||'';save();render();}
+
+const nm=i=>V.names[i]||('Player '+(i+1));
+const col=i=>`var(--p${i})`;
+const banner=(i,a,b)=>`<div class="turn" style="--pc:${col(i)};--on:var(--on${i})"><div class="who">${a}</div><div class="sub">${b}</div></div>`;
+const err=()=>`<div class="err" role="alert">${esc(msg)}</div>`;
+
+function render(){
+  const keep={},act=document.activeElement&&document.activeElement.id;
+  document.querySelectorAll('input,select').forEach(e=>{if(e.id)keep[e.id]=e.value;});
+  const a=$('#app');
+  if(!code)a.innerHTML=`<h1>Higher or Lower</h1><p>Play with a friend on your own devices. Start a game, then send them the link.</p>
+    <label for="nm">Your name</label><input id="nm" type="text" maxlength="14" placeholder="Name">
+    ${pre?`<p class="or" style="margin-top:20px">You’ve been invited to game ${esc(pre)}.</p><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" value="${esc(pre)}"><button id="join">Join game</button>${err()}<div class="or">or start your own game below</div>`:''}
+    <label>How do you want to play?</label>
+    <div class="modes">
+      <button class="mode" data-mode="same" aria-pressed="${hm==='same'}"><b>Race to one number</b><span>The game picks one secret number. You take turns guessing it.</span></button>
+      <button class="mode" data-mode="duel" aria-pressed="${hm==='duel'}"><b>Pick for each other</b><span>You each choose a number for the other person. Fewest guesses wins.</span></button>
+    </div>
+    <label for="mx">Numbers go from 1 to</label><select id="mx">${[50,100,500,1000].map(v=>`<option ${v===100?'selected':''}>${v}</option>`).join('')}</select>
+    <button id="create">Create game</button>
+    ${pre?'':`<div class="or">Have a code?</div><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" placeholder="ABCD"><button id="join" class="alt">Join game</button>${err()}`}`;
+  else if(!V)a.innerHTML='<p>Connecting…</p>';
+  else if(V.phase==='waiting'){
+    const link=location.origin+location.pathname+'?room='+V.code;
+    a.innerHTML=`${banner(0,'Waiting for your friend','Send them this link, or tell them the code.')}
+      <div class="code">${esc(V.code)}</div><input id="lnk" type="text" readonly value="${esc(link)}" aria-label="Game link"><button id="copy">Copy link</button>`;
+  }
+  else if(V.phase==='setting'){
+    a.innerHTML=V.youSet
+      ?`${banner(me,'Number locked in',V.oppSet?'Starting…':'Waiting for '+esc(nm(1-me))+' to choose their number')}`
+      :`${banner(me,'Choose a number for '+esc(nm(1-me)),'Whole number from 1 to '+V.max+'. It stays hidden.')}
+        <div class="row" style="--pc:${col(me)};--on:var(--on${me})"><input id="sec" type="password" inputmode="numeric" autocomplete="off" aria-label="Secret number"><button id="lock">Lock it in</button></div>${err()}`;
+  }
+  else if(V.phase==='playing'){
+    const mine=V.turn===me;
+    const rel=V.mode==='same'?V.log:V.log.filter(g=>g.p===me);
+    let lo=1,hi=V.max;rel.forEach(g=>{if(g.res==='higher')lo=Math.max(lo,g.n+1);if(g.res==='lower')hi=Math.min(hi,g.n-1);});
+    const pos=n=>((n-1)/(V.max-1))*100;
+    const dots=rel.map(g=>`<i class="dot" style="left:${pos(g.n)}%;background:${col(g.p)}"></i>`).join('');
+    const rows=V.log.slice().reverse().map(g=>`<li style="--c:${col(g.p)}"><span>${g.p===me?'You':esc(nm(g.p))} guessed ${g.n}</span><span>${g.res==='hit'?'Correct':g.res==='higher'?'Go higher ↑':'Go lower ↓'}</span></li>`).join('');
+    const note=V.final&&V.turn===1?(me===1?esc(nm(0))+' found theirs. This is your last turn.':'Waiting for the last turn…'):'';
+    a.innerHTML=`${banner(V.turn,mine?'Your turn':esc(nm(V.turn))+' is guessing',note||(V.mode==='same'?'Find the shared secret number':'Find the number '+esc(nm(1-me))+' chose'))}
+      <div class="range">${lo===hi?'It has to be '+lo:'It’s between '+lo+' and '+hi}</div>
+      <div class="track"><div class="zone" style="left:${pos(lo)}%;width:${Math.max(pos(hi)-pos(lo),2)}%"></div>${dots}</div>
+      <div class="ends"><span>1</span><span>${V.max}</span></div>
+      ${mine?`<div class="row" style="--pc:${col(me)};--on:var(--on${me})"><input id="g" type="number" inputmode="numeric" min="1" max="${V.max}" aria-label="Your guess"><button id="go">Guess</button></div>`:'<p>Hang tight. Your screen updates by itself.</p>'}
+      ${err()}<ul>${rows}</ul>`;
+  }
+  else{
+    const w=V.winner,draw=w===-1,cnt=p=>V.log.filter(g=>g.p===p).length,r=V.reveal;
+    const tg=V.mode==='same'?`<div class="stat" style="--c:var(--ink)">The number was<b>${r.secret}</b></div>`
+      :`<div class="stat" style="--c:${col(0)}">${esc(nm(0))} was looking for<b>${r.secrets[0]}</b></div><div class="stat" style="--c:${col(1)}">${esc(nm(1))} was looking for<b>${r.secrets[1]}</b></div>`;
+    a.innerHTML=`<div class="turn" style="--pc:${draw?'var(--ink)':col(w)};--on:${draw?'var(--bg)':`var(--on${w})`}"><div class="sub">${draw?'It’s a draw':'Winner'}</div><div class="who">${draw?'You both found it':w===me?'You win!':esc(nm(w))+' wins'}</div></div>
+      <div class="stats"><div class="stat" style="--c:${col(0)}">${esc(nm(0))}’s guesses<b>${cnt(0)}</b></div><div class="stat" style="--c:${col(1)}">${esc(nm(1))}’s guesses<b>${cnt(1)}</b></div>${tg}</div>
+      <button id="again">Play again</button><button id="exit" class="alt">Leave game</button>`;
+  }
+  for(const id in keep){const e=document.getElementById(id);if(e&&e.tagName!=='BUTTON'&&(e.tagName==='SELECT'||!e.value))e.value=keep[id];}
+  if(act){const e=document.getElementById(act);if(e)e.focus();}
+}
+
+async function run(fn){try{msg='';await fn();}catch(e){msg=e.message;render();}}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.mode){hm=b.dataset.mode;return render();}
+  if(b.id==='create')return run(async()=>{const r=await api('/api/create',{name:$('#nm').value.trim(),mode:hm,max:+$('#mx').value});enter(r.code,r.me);});
+  if(b.id==='join')return run(async()=>{code=$('#jc').value.trim().toUpperCase();const r=await api('/api/join',{name:$('#nm').value.trim()}).catch(x=>{code=null;throw x;});enter(r.code,r.me);});
+  if(b.id==='copy')return navigator.clipboard.writeText($('#lnk').value).then(()=>{b.textContent='Copied';}).catch(()=>$('#lnk').select());
+  if(b.id==='lock')return run(async()=>{await api('/api/set',{number:Number($('#sec').value)});last='';poll();});
+  if(b.id==='go')return run(async()=>{await api('/api/guess',{number:Number($('#g').value)});last='';poll();});
+  if(b.id==='again')return run(async()=>{await api('/api/rematch',{});last='';poll();});
+  if(b.id==='exit')return leave('');
+});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.target.id;if(id==='g')$('#go').click();if(id==='sec')$('#lock').click();});
+render();if(code)poll();
+</script>
+</body>
+</html>
