@@ -522,14 +522,16 @@ def next_round():
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
-        if me != 0:
-            return fail("Only the host can start the next round.")
         if room["phase"] == "step_end":
+            if me != room["keeper"]:
+                return fail("Only the current keeper can pass the turn.")
             room["keeperStep"] = room.get("keeperStep", 0) + 1
             start_step(room)
             room["updated"] = time.time()
             save_room(room)
         elif room["phase"] == "round_end":
+            if me != 0:
+                return fail("Only the host can start the next round.")
             room["round"] += 1
             start_round(room)
             room["updated"] = time.time()

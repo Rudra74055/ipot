@@ -290,7 +290,7 @@ function render(){
       ${leaderboardHtml()}
       ${reactBar()}
       ${roundHistoryHtml()}
-      ${me===0?`<button id="next">Next Keeper: ${esc(nm(nxtK))}</button>`:`<p class="or">Waiting for host to start next Keeper (${esc(nm(nxtK))})…</p>`}`;
+      ${me===V.keeper?`<button id="next">Next Keeper: ${esc(nm(nxtK))}</button>`:`<p class="or">Waiting for ${esc(nm(V.keeper))} to pass Keeper to ${esc(nm(nxtK))}…</p>`}`;
   }
   else if(V.phase==='round_end'){
     const lastR=V.roundHistory[V.roundHistory.length-1];
