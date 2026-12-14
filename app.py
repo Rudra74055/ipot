@@ -283,8 +283,8 @@ def create():
     rounds = data.get("rounds", 5)
     timer = data.get("timer", 0)
     hot_cold = bool(data.get("hotCold", True))
-    if mode not in ("race", "keeper", "duel") or not valid_number(high, 100000) or high < 2:
-        return fail("Choose a mode and a highest number between 2 and 100000.")
+    if mode not in ("race", "keeper", "duel") or not valid_number(high, 9999) or high < 2:
+        return fail("Choose a mode and a highest number between 2 and 9999.")
     if rounds not in (3, 5, 8, 10):
         return fail("Choose 3, 5, 8, or 10 rounds.")
     if timer not in (0, 20, 30, 60):

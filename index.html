@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Higher or Lower: Online</title>
+<title>Numrush</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{
@@ -69,6 +69,14 @@ li span:last-child{font-weight:700;white-space:nowrap;font-size:.92rem}
 @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
 .or{text-align:center;color:var(--mut);margin:16px 0 0}
 .meta{font-size:.9rem;color:var(--mut);margin:4px 0 10px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.presets button{width:auto;margin:0;padding:5px 10px;font-size:.85rem;background:var(--sf);color:var(--ink);border:1.5px solid var(--ln);border-radius:8px}
+.rules{margin-top:16px;background:var(--sf);border:2px solid var(--ln);border-radius:14px;padding:12px 14px}
+.rules summary{font-weight:800;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.rules summary::after{content:"▾";font-size:1rem;color:var(--mut)}
+.rules[open] summary::after{content:"▴"}
+.rules-body{margin-top:10px;font-size:.92rem;color:var(--mut);display:grid;gap:8px}
+.rules-body b{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -174,24 +182,38 @@ function render(){
   const a=$('#app');
 
   if(!code){
-    a.innerHTML=`<h1>Higher or Lower</h1><p>Play with friends on your own devices. Create a room or join with a code.</p>
+    a.innerHTML=`<h1>Numrush</h1><p>Play with friends on your own devices. Create a room or join with a code.</p>
       <label for="nm">Your name</label><input id="nm" type="text" maxlength="14" placeholder="Name">
       ${pre?`<p class="or" style="margin-top:16px">Invited to game <b>${esc(pre)}</b></p><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" value="${esc(pre)}"><button id="join">Join game</button>${err()}<div class="or">or start your own game below</div>`:''}
       <label>Mode</label>
       <div class="modes">
-        <button class="mode" data-mode="race" aria-pressed="${hm==='race'}"><b>Race (2–8 players)</b><span>One secret number. Everyone guesses in turn — first to find it wins.</span></button>
-        <button class="mode" data-mode="keeper" aria-pressed="${hm==='keeper'}"><b>Keeper (2–8 players)</b><span>One player picks the secret number each round. Others get 6 guesses each.</span></button>
-        <button class="mode" data-mode="duel" aria-pressed="${hm==='duel'}"><b>Duel (2 players)</b><span>You each pick a secret number for the other. First to guess theirs wins.</span></button>
+        <button class="mode" data-mode="race" aria-pressed="${hm==='race'}"><b>Race (2–8 players)</b><span>Everyone guesses one shared number.</span></button>
+        <button class="mode" data-mode="keeper" aria-pressed="${hm==='keeper'}"><b>Keeper (2–8 players)</b><span>One player sets the number; others get 6 tries.</span></button>
+        <button class="mode" data-mode="duel" aria-pressed="${hm==='duel'}"><b>Duel (2 players)</b><span>Each player picks a secret number for the other.</span></button>
       </div>
       <div class="grid2">
-        <div><label for="mx">Numbers 1 to</label><select id="mx">${[50,100,500,1000].map(v=>`<option ${v===100?'selected':''}>${v}</option>`).join('')}</select></div>
+        <div>
+          <label for="mx">Numbers 1 to (max 9999)</label>
+          <input id="mx" type="number" inputmode="numeric" min="2" max="9999" value="100">
+          <div class="presets">${[50,100,500,1000,9999].map(v=>`<button type="button" data-max="${v}">${v}</button>`).join('')}</div>
+        </div>
         <div><label for="rds">Rounds</label><select id="rds">${[3,5,8,10].map(v=>`<option ${v===5?'selected':''}>${v}</option>`).join('')}</select></div>
       </div>
       <label for="tmr">Turn timer</label>
       <select id="tmr"><option value="0">No timer</option><option value="20">20 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select>
       <label class="chk"><input id="hc" type="checkbox" ${hc?'checked':''}><span>Hot / cold hints (🧊 Cold → 🔥🔥 Burning)</span></label>
       <button id="create">Create game</button>
-      ${pre?'':`<div class="or">Have a code?</div><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" placeholder="ABCD"><button id="join" class="alt">Join game</button>${err()}`}`;
+      ${pre?'':`<div class="or">Have a code?</div><label for="jc">Game code</label><input id="jc" type="text" maxlength="4" placeholder="ABCD"><button id="join" class="alt">Join game</button>${err()}`}
+      <details class="rules">
+        <summary>How to play &amp; Rules</summary>
+        <div class="rules-body">
+          <div><b>Race (2–8 players):</b> The game picks one hidden number. Players take turns guessing, and hints show Higher/Lower (plus Hot/Cold if enabled). First person to guess it wins the round.</div>
+          <div><b>Keeper (2–8 players):</b> Each round, a rotating Keeper secretly chooses the number. Everyone else gets up to 6 guesses to find it. If nobody finds it, the Keeper earns +2 points.</div>
+          <div><b>Duel (2 players):</b> Both players secretly pick a number for their opponent and race to guess their own target first. If the round starter guesses theirs first, the other player gets one final turn to tie.</div>
+          <div><b>Scoring &amp; Double Down ⚡:</b> Guess it on your 1st try for 5 pts, 2nd for 4 pts, down to 1 pt. Once per game on your turn, arm <b>Double Down ⚡</b> to win 2× points — but if someone else wins the round, you lose 1 pt.</div>
+          <div><b>Timer &amp; Trophies 🏆:</b> Running out of time skips your turn and counts as a guess. Highest total score after all rounds wins a 🏆 trophy that stays if you play again in the same room.</div>
+        </div>
+      </details>`;
   }
   else if(!V) a.innerHTML='<p>Connecting…</p>';
   else if(V.phase==='lobby'){
@@ -259,8 +281,9 @@ function render(){
     const w=lastR?lastR.winner:0;
     const draw=w===-1;
     const headline=draw?'Round tied!':(w===me?'You won the round!':esc(nm(w))+' won the round');
-    a.innerHTML=`${scoreboardHtml()}
-      <div class="turn" style="--pc:${pcol(draw?0:w)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Number${V.mode==='duel'?'s':''}: ${lastR.secret}</div><div class="who">${headline}</div></div>
+    a.innerHTML=`<div class="turn" style="--pc:${pcol(draw?0:w)}"><div class="sub">Round ${V.round} of ${V.roundsTotal} • Number${V.mode==='duel'?'s':''}: ${lastR.secret}</div><div class="who">${headline}</div></div>
+      <h3>Leaderboard</h3>
+      ${leaderboardHtml()}
       ${reactBar()}
       ${roundHistoryHtml()}
       ${me===0?`<button id="next">Start Round ${V.round+1}</button>`:`<p class="or">Waiting for host to start Round ${V.round+1}…</p>`}`;
@@ -287,6 +310,7 @@ async function run(fn){try{msg='';await fn();}catch(e){msg=e.message;render();}}
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.mode){hm=b.dataset.mode;return render();}
+  if(b.dataset.max){$('#mx').value=b.dataset.max;return;}
   if(b.dataset.react)return run(async()=>{await api('/api/react',{emoji:b.dataset.react});poll();});
   if(b.id==='create')return run(async()=>{
     hc=$('#hc')?$('#hc').checked:hc;
