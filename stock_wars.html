@@ -100,7 +100,7 @@ let draftOrders={};
 let pre=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,4);
 try{
   const s=JSON.parse(sessionStorage.getItem('sw_session')||'null');
-  if(s){code=s.code;me=s.me;token=s.token;}
+  if(s&&(!pre||s.code===pre)){code=s.code;me=s.me;token=s.token;}
 }catch(e){}
 function saveSess(){
   try{sessionStorage.setItem('sw_session',JSON.stringify(code?{code,me,token}:null));}catch(e){}
@@ -114,7 +114,7 @@ async function api(path,body){
       method:body?'POST':'GET',cache:'no-store',
       signal:ac?ac.signal:undefined,
       headers:{'Content-Type':'application/json'},
-      body:body?JSON.stringify({...body,code,me,token}):undefined
+      body:body?JSON.stringify({code,me,token,...body}):undefined
     });
     const j=await r.json().catch(()=>({}));
     if(!r.ok){const e=new Error(j.error||'Request failed.');e.status=r.status;throw e;}
@@ -572,3 +572,4 @@ if(code&&token)poll();else render();
 </script>
 </body>
 </html>
+
