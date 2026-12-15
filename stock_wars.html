@@ -7,20 +7,22 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
 <style>
 :root{
-  --bg:#070B14;--sf:#0F172A;--sf2:#162038;--ink:#F1F5F9;--mut:#94A3B8;--ln:#26334D;
-  --up:#10B981;--dn:#EF4444;--ac:#38BDF8;--gd:#F59E0B;--pr:#A855F7;
+  --bg:#06040C;--sf:#100B1E;--sf2:#1A1230;--ink:#F5F0FF;--mut:#A79BC2;--ln:#3B2763;
+  --up:#22FF88;--dn:#FF2A5F;--ac:#E838F5;--gd:#F59E0B;--pr:#9333EA;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
 body{
-  margin:0;color:var(--ink);min-height:100vh;
+  margin:0;color:var(--ink);min-height:100vh;position:relative;overflow-x:hidden;
   font:400 15px/1.45 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
-  background:radial-gradient(circle at 10% 0%,rgba(56,189,248,.12),transparent 40%),
-             radial-gradient(circle at 90% 10%,rgba(16,185,129,.1),transparent 40%),var(--bg);
+  background:radial-gradient(circle at 12% 8%,rgba(168,85,247,.24),transparent 42%),
+             radial-gradient(circle at 88% 12%,rgba(232,56,245,.18),transparent 40%),
+             radial-gradient(circle at 50% 95%,rgba(34,255,136,.08),transparent 45%),var(--bg);
 }
-#app{max-width:1240px;margin:0 auto;padding:14px 16px 40px}
+.prowler-claws{position:absolute;top:0;right:0;width:240px;height:220px;pointer-events:none;z-index:0;opacity:.22}
+#app{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:14px 16px 40px}
 a{color:var(--ac);text-decoration:none}
-h1{font-size:1.75rem;margin:0;font-weight:800;letter-spacing:-.02em}
+h1{font-size:1.85rem;margin:0;font-weight:800;letter-spacing:-.02em;text-shadow:-2px 0 var(--up),2px 0 var(--ac)}
 h2{font-size:1.2rem;margin:0 0 8px;font-weight:800}
 h3{font-size:.82rem;margin:0 0 8px;color:var(--ac);text-transform:uppercase;letter-spacing:.08em}
 p{margin:0 0 10px;color:var(--mut)}
@@ -29,28 +31,31 @@ input,select{
   width:100%;font:inherit;font-size:.98rem;padding:10px 12px;border-radius:10px;
   border:1.5px solid var(--ln);background:var(--bg);color:var(--ink);
 }
-input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--up);outline-offset:2px}
 button{
-  font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;
-  background:linear-gradient(135deg,#0284C7,#2563EB);color:#fff;width:100%;margin-top:10px;font-size:.95rem;
-  transition:transform .12s ease,opacity .15s ease;
+  font:inherit;font-weight:700;border:2px solid #000;border-radius:10px;padding:11px 16px;cursor:pointer;
+  background:linear-gradient(135deg,#9333EA,#D946EF);color:#fff;width:100%;margin-top:10px;font-size:.95rem;
+  box-shadow:3px 3px 0 #000;
+  transition:transform .12s ease,box-shadow .15s ease,opacity .15s ease;
 }
-button:active:not(:disabled){transform:scale(.97)}
-button:disabled{opacity:.45;cursor:not-allowed}
-button.alt{background:var(--sf2);color:var(--ink);border:1.5px solid var(--ln)}
-button.up{background:linear-gradient(135deg,#059669,#10B981)}
-button.dn{background:linear-gradient(135deg,#DC2626,#EF4444)}
-button.gd{background:linear-gradient(135deg,#D97706,#F59E0B);color:#070B14}
-.card{background:var(--sf);border:1.5px solid var(--ln);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+button:hover:not(:disabled){box-shadow:3px 3px 0 var(--up)}
+button:active:not(:disabled){transform:translate(1px,1px) scale(.97);box-shadow:1px 1px 0 #000}
+button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+button.alt{background:var(--sf2);color:var(--ink);border:1.5px solid var(--ln);box-shadow:2px 2px 0 #000}
+button.up{background:linear-gradient(135deg,#059669,#10B981);color:#04120B}
+button.dn{background:linear-gradient(135deg,#BE123C,#FF2A5F);color:#fff}
+button.gd{background:linear-gradient(135deg,#D97706,#F59E0B);color:#06040C}
+.card{background:var(--sf);border:1.5px solid var(--ln);border-radius:14px;padding:14px 16px;margin-bottom:12px;box-shadow:3px 3px 0 rgba(0,0,0,.55)}
 .topbar{
   display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
   background:var(--sf);border:1.5px solid var(--ln);border-radius:14px;padding:10px 14px;margin-bottom:12px;
+  box-shadow:3px 3px 0 rgba(0,0,0,.55),inset 0 1px 0 rgba(232,56,245,.2);
 }
 .pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pill{background:var(--sf2);border:1px solid var(--ln);border-radius:999px;padding:4px 10px;font-size:.82rem;font-weight:700;display:inline-flex;align-items:center;gap:5px}
-.pill.up{color:var(--up);border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12)}
-.pill.dn{color:var(--dn);border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12)}
-.pill.ac{color:var(--ac);border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.12)}
+.pill.up{color:var(--up);border-color:rgba(34,255,136,.45);background:rgba(34,255,136,.12)}
+.pill.dn{color:var(--dn);border-color:rgba(255,42,95,.45);background:rgba(255,42,95,.12)}
+.pill.ac{color:var(--ac);border-color:rgba(232,56,245,.45);background:rgba(232,56,245,.12)}
 .pill.gd{color:var(--gd);border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.12)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .main-grid{display:grid;grid-template-columns:1fr;gap:12px}
@@ -78,9 +83,9 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--ln);text-align:left}
 th{color:var(--mut);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .err{color:var(--dn);font-weight:700;min-height:1.2em;margin:6px 0 0;font-size:.9rem}
-.clue{background:rgba(168,85,247,.12);border:1px solid rgba(168,85,247,.45);border-radius:10px;padding:8px 10px;font-size:.86rem;margin-bottom:6px}
-.notice{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.4);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-weight:600}
-.code{font-size:2.4rem;font-weight:800;letter-spacing:.18em;color:var(--ac);margin:4px 0}
+.clue{background:rgba(168,85,247,.16);border:1.5px solid rgba(232,56,245,.5);border-radius:10px;padding:8px 10px;font-size:.86rem;margin-bottom:6px}
+.notice{background:rgba(147,51,234,.18);border:1.5px solid rgba(232,56,245,.45);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-weight:600}
+.code{font-size:2.4rem;font-weight:800;letter-spacing:.18em;color:var(--ac);text-shadow:-2px 0 var(--up),2px 0 #9333EA;margin:4px 0}
 .list{list-style:none;padding:0;margin:8px 0 0}
 .list li{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:9px;background:var(--sf2);border:1px solid var(--ln);margin-bottom:6px;font-size:.9rem}
 .fade{animation:fadeIn .25s ease}
@@ -89,6 +94,10 @@ details summary{cursor:pointer;font-weight:700;color:var(--ac);margin-top:8px}
 </style>
 </head>
 <body>
+<svg class="prowler-claws" viewBox="0 0 240 220" fill="none" aria-hidden="true">
+  <path d="M240 12 L90 130 M240 42 L115 155 M240 74 L145 182" stroke="#E838F5" stroke-width="4" stroke-linecap="round"/>
+  <path d="M236 16 L86 134 M236 46 L111 159 M236 78 L141 186" stroke="#22FF88" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
 <div id="app"></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -175,7 +184,7 @@ function sparkline(hist,up){
   if(!hist||hist.length<2)return '';
   const min=Math.min(...hist),max=Math.max(...hist),span=Math.max(1,max-min);
   const pts=hist.map((v,i)=>`${(i/(hist.length-1))*100},${34-((v-min)/span)*28}`).join(' ');
-  const col=up?'#10B981':'#EF4444';
+  const col=up?'#22FF88':'#FF2A5F';
   return `<svg class="spark" viewBox="0 0 100 38" preserveAspectRatio="none"><polyline fill="none" stroke="${col}" stroke-width="2.2" points="${pts}"/></svg>`;
 }
 
@@ -400,8 +409,8 @@ function render(){
 
   if(!code){
     a.innerHTML=`<div class="topbar">
-        <div class="row" style="flex:none"><span style="font-size:1.6rem">📈</span><h1>Stock Wars</h1></div>
-        <a href="/" class="pill ac">← Back to Numrush</a>
+        <div class="row" style="flex:none"><svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M18 3 L31 11 L28 28 L18 33 L8 28 L5 11 Z" fill="#1A1230" stroke="#E838F5" stroke-width="2"/><path d="M9 14 L16 17 L11 19 Z M27 14 L20 17 L25 19 Z" fill="#22FF88"/><path d="M13 24 L18 27 L23 24" stroke="#E838F5" stroke-width="2" stroke-linecap="round"/></svg><h1>Stock Wars</h1><span class="pill ac">Earth-42 Prowler</span></div>
+        <a href="/" class="pill">← Back to Numrush</a>
       </div>
       <div class="main-grid">
         <div class="card">
