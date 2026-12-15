@@ -51,7 +51,7 @@ def _kv(*cmd):
             conn = None
         if conn is None:
             cls = http.client.HTTPSConnection if _kv_parsed.scheme == "https" else http.client.HTTPConnection
-            conn = cls(_kv_parsed.netloc, timeout=3)
+            conn = cls(_kv_parsed.netloc, timeout=2.5)
             _kv_local.conn = conn
         try:
             conn.request("POST", path, body=body, headers=headers)
@@ -61,6 +61,9 @@ def _kv(*cmd):
             if resp.will_close:
                 conn.close()
                 _kv_local.conn = None
+            if resp.status >= 400 or not raw:
+                raise RuntimeError(f"KV HTTP {resp.status}")
+            data = json.loads(raw.decode())
             break
         except Exception:
             try:
@@ -71,7 +74,6 @@ def _kv(*cmd):
             _kv_local.ts = 0
             if attempt == 1:
                 raise
-    data = json.loads(raw.decode())
     if "error" in data:
         raise RuntimeError(data["error"])
     return data.get("result")
@@ -618,7 +620,7 @@ def state():
         if room["phase"] == "lobby":
             now = time.time()
             p = player_by_id(room, me)
-            if p and now - p.get("lastSeen", 0) >= 3:
+            if p and now - p.get("lastSeen", 0) >= 6:
                 p["lastSeen"] = now
                 dirty = True
             before = len(room["players"])
