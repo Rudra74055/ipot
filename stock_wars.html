@@ -259,14 +259,14 @@ function leaderboardHtml(){
     <h3>Live Leaderboard</h3>
     <table>
       <thead><tr><th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Shares</th><th class="num">Net Worth</th></tr></thead>
-      <tbody>${V.leaderboard.map(r=>`
+      <tbody>${V.leaderboard.map(r=>{const pl=V.players.find(x=>x.id===r.id);return `
         <tr style="${r.id===V.me.id?'background:rgba(56,189,248,.08);font-weight:700':''}">
           <td>${r.rank}</td>
-          <td>${esc(r.name)}${r.id===V.me.id?' (You)':''}${r.connected?'':' ⚠️'}</td>
+          <td>${pl&&pl.bot?'🤖 ':''}${esc(r.name)}${r.id===V.me.id?' (You)':''}${r.connected?'':' ⚠️'}</td>
           <td class="num">${fmt(r.cash)}</td>
           <td class="num">${r.shares}</td>
           <td class="num">${fmt(r.netWorth)}</td>
-        </tr>`).join('')}
+        </tr>`;}).join('')}
       </tbody>
     </table>
   </div>`;
@@ -455,7 +455,11 @@ function render(){
               <div><label for="cD">Company D</label><input id="cD" value="AutoMax"></div>
             </div>
           </details>
-          <button id="sw_create">Create Stock Wars Room</button>
+          <button id="sw_create">Create Multiplayer Room</button>
+          <div class="grid2">
+            <button type="button" id="sw_bot1" class="alt">🤖 Play vs 1 Bot</button>
+            <button type="button" id="sw_bot3" class="alt">🤖 Play vs 3 Bots</button>
+          </div>
           ${msg?`<div class="err">${esc(msg)}</div>`:''}
         </div>
         <div class="card">
@@ -586,11 +590,13 @@ document.addEventListener('click',e=>{
     draftOrders[cid]=next;
     return updateDraftTotals();
   }
-  if(b.id==='sw_create')return run(async()=>{
+  if(b.id==='sw_create'||b.id==='sw_bot1'||b.id==='sw_bot3')return run(async()=>{
+    const vsBot=b.id!=='sw_create';
     const r=await api('/create',{
       name:$('#swnm').value.trim(),rounds:+$('#swr').value,timer:+$('#swt').value,
       allocation:+$('#swalloc').value||100,
-      companyNames:{A:$('#cA').value,B:$('#cB').value,C:$('#cC').value,D:$('#cD').value}
+      companyNames:{A:$('#cA').value,B:$('#cB').value,C:$('#cC').value,D:$('#cD').value},
+      vsBot,botCount:b.id==='sw_bot3'?3:1
     });
     enter(r.code,r.me,r.token);
   },b);

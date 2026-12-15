@@ -558,6 +558,152 @@ def _finish_round(room, extra_note=None, bought_counts=None, sold_counts=None, e
         _set_deadline(room, 0)
 
 
+BOT_NAMES = ("Prowler-Bot", "Ghost-Bot", "Viper-Bot")
+
+
+def _bot_build_orders(room, bot):
+    """Build valid, clue-aware simultaneous buy/sell orders for a bot."""
+    orders = {}
+    cash = bot["cash"]
+    clue_bias = {}
+    for cl in bot.get("clues", [])[-2:]:
+        t = cl.get("_target")
+        if t:
+            clue_bias[t] = 1 if cl.get("polarity") == "pos" else -1
+    listed = [c for c in room["companies"].values() if c["listed"]]
+    random.shuffle(listed)
+    for comp in listed:
+        cid = comp["id"]
+        owned = bot["holdings"].get(cid, {}).get("shares", 0)
+        bias = clue_bias.get(cid, 0)
+        if owned > 0 and (bias < 0 or (comp["price"] > comp["prevPrice"] * 1.12 and random.random() < 0.45)):
+            sell_q = max(1, min(owned, owned // 2 or 1))
+            orders[cid] = -sell_q
+            cash += sell_q * comp["price"]
+        elif comp["availableShares"] > 0 and cash >= comp["price"]:
+            want_prob = 0.78 if bias > 0 else (0.35 if bias < 0 else 0.55)
+            if random.random() < want_prob:
+                max_q = min(comp["availableShares"], cash // comp["price"], 10 if bias > 0 else 6)
+                if max_q >= 1:
+                    buy_q = random.randint(1, max_q)
+                    orders[cid] = buy_q
+                    cash -= buy_q * comp["price"]
+    return orders
+
+
+def _run_bots(room):
+    if not room.get("vsBot"):
+        return
+    bots = {p["id"]: p for p in room["players"] if p.get("bot")}
+    if not bots:
+        return
+    for _ in range(16):
+        ph = room["phase"]
+        if ph == "powers":
+            changed = False
+            for bid in list(room.get("bullEligible", [])):
+                if bid in bots and not room["bullUsed"] and bid not in room["powerDeclined"]:
+                    changed = True
+                    if room["round"] >= 6 and random.random() < 0.4:
+                        room["bullUsed"] = True
+                        room["pendingBull"] = bid
+                        room["bullEligible"] = []
+                    else:
+                        room["powerDeclined"].append(bid)
+            for bid in list(room.get("bearEligible", [])):
+                if bid in bots and not room["bearUsed"] and bid not in room["powerDeclined"]:
+                    changed = True
+                    if room["round"] >= 5 and random.random() < 0.45:
+                        room["bearUsed"] = True
+                        room["pendingBear"] = bid
+                        room["bearEligible"] = []
+                    else:
+                        room["powerDeclined"].append(bid)
+            bull_pending = bool(room.get("bullEligible")) and not room["bullUsed"] and any(
+                eid not in room["powerDeclined"] for eid in room["bullEligible"]
+            )
+            bear_pending = bool(room.get("bearEligible")) and not room["bearUsed"] and any(
+                eid not in room["powerDeclined"] for eid in room["bearEligible"]
+            )
+            if not bull_pending and not bear_pending:
+                _start_guessing(room, "controller")
+                continue
+            if not changed:
+                break
+        elif ph in ("guess", "tiebreak"):
+            submitted = False
+            for bid in room["eligibleGuessers"]:
+                if bid in bots and str(bid) not in room["guesses"]:
+                    room["guesses"][str(bid)] = random.randint(1, 100)
+                    submitted = True
+            if len(room["guesses"]) >= len(room["eligibleGuessers"]):
+                _resolve_guesses(room)
+                continue
+            if not submitted:
+                break
+        elif ph == "ipo_buy":
+            wid = room.get("ipoWinnerId")
+            if wid in bots:
+                bot = bots[wid]
+                cid = room["ipoCompany"]
+                comp = room["companies"][cid]
+                max_b = min(comp["availableShares"], bot["cash"] // comp["price"])
+                qty = random.randint(min(5, max_b), min(25, max_b)) if max_b > 0 else 0
+                if qty > 0:
+                    cost = qty * comp["price"]
+                    bot["cash"] -= cost
+                    comp["availableShares"] -= qty
+                    h = bot["holdings"].setdefault(cid, {"shares": 0, "totalCost": 0.0})
+                    h["shares"] += qty
+                    h["totalCost"] += cost
+                note = f"{bot['name']} won the {comp['name']} IPO and bought {qty} shares @ ₹{comp['price']}. Remaining {comp['availableShares']} shares are now open to the market."
+                _finish_round(room, extra_note=note, executed_log=[f"{bot['name']} bought {qty} {comp['name']} IPO shares @ ₹{comp['price']}"] if qty else [])
+            break
+        elif ph == "controller":
+            cid = room.get("controllerId")
+            if cid in bots:
+                bot = bots[cid]
+                if random.random() < 0.8:
+                    room["marketOpen"] = True
+                    room["roundAnnouncement"] = f"Market Controller {bot['name']} OPENED the market!"
+                    room["phase"] = "trading"
+                    _set_deadline(room, room["timerSec"])
+                    continue
+                else:
+                    room["marketOpen"] = False
+                    room["roundAnnouncement"] = f"Market Controller {bot['name']} CLOSED the market!"
+                    _finish_round(room, extra_note=f"{bot['name']} closed the market — trading skipped this round.")
+            break
+        elif ph == "trading":
+            submitted = False
+            for bid, bot in bots.items():
+                if str(bid) not in room["roundOrders"]:
+                    room["orderSeq"] += 1
+                    room["roundOrders"][str(bid)] = {"orders": _bot_build_orders(room, bot), "seq": room["orderSeq"]}
+                    submitted = True
+            if len(room["roundOrders"]) >= len(room["players"]):
+                bought, sold, elog = _execute_all_orders(room)
+                _finish_round(room, bought_counts=bought, sold_counts=sold, executed_log=elog)
+            if not submitted:
+                break
+        elif ph == "company_d_decision":
+            did = room.get("companyDDecider")
+            if did in bots:
+                bot = bots[did]
+                approved = random.random() < 0.72
+                room["companyDApproved"] = approved
+                cname = room["companies"]["D"]["name"]
+                note = (
+                    f"{bot['name']} APPROVED the {cname} (Company D) IPO! Round 7 will auction {cname}."
+                    if approved
+                    else f"{bot['name']} REJECTED the {cname} (Company D) IPO. {cname} will not be listed."
+                )
+                _finish_round(room, extra_note=note)
+            break
+        else:
+            break
+
+
 def _advance_if_timed_out(room):
     deadline = room.get("phaseDeadline")
     if not deadline or time.time() < deadline:
@@ -586,6 +732,7 @@ def _advance_if_timed_out(room):
         _finish_round(room, extra_note="Company D IPO decision timed out — AutoMax (D) was REJECTED.")
     else:
         return False
+    _run_bots(room)
     room["updated"] = time.time()
     return True
 
@@ -647,12 +794,14 @@ def _view(room, me_p):
             "ready": p.get("ready", False),
             "connected": p.get("connected", True),
             "isHost": p["id"] == 0,
+            "bot": p.get("bot", False),
         }
         for p in room["players"]
     ]
 
     return {
         "code": room["code"],
+        "vsBot": room.get("vsBot", False),
         "phase": phase,
         "round": room["round"],
         "roundsTotal": room["roundsTotal"],
@@ -712,6 +861,10 @@ def sw_create():
     if not isinstance(alloc, int) or isinstance(alloc, bool) or not (20 <= alloc <= 1000):
         return _fail("IPO share allocation must be between 20 and 1000.")
 
+    vs_bot = bool(data.get("vsBot", False))
+    bot_count = data.get("botCount", 1) if vs_bot else 0
+    if vs_bot and bot_count not in (1, 3):
+        bot_count = 1
     name = (data.get("name") or "Host").strip()[:16] or "Host"
     token = secrets.token_urlsafe(12)
     companies = {}
@@ -732,43 +885,66 @@ def sw_create():
         }
 
     with _deps["lock"]:
-        room = _deps["create_room"](lambda code: {
-            "game": "stock_wars",
-            "code": code,
-            "phase": "lobby",
-            "round": 0,
-            "roundsTotal": rounds,
-            "timerSec": timer,
-            "config": copy.deepcopy(DEFAULT_CONFIG),
-            "companies": companies,
-            "players": [{
+        def build(code):
+            now = time.time()
+            players = [{
                 "id": 0,
                 "name": name,
                 "token": token,
                 "ready": True,
                 "connected": True,
-                "lastSeen": time.time(),
+                "lastSeen": now,
                 "cash": DEFAULT_CONFIG["startingCash"],
                 "holdings": {},
                 "clues": [],
-            }],
-            "nextPid": 1,
-            "bullUsed": False,
-            "bearUsed": False,
-            "pendingBull": None,
-            "pendingBear": None,
-            "bullEligible": [],
-            "bearEligible": [],
-            "powerDeclined": [],
-            "companyDApproved": None,
-            "companyDDecider": None,
-            "guesses": {},
-            "roundOrders": {},
-            "orderSeq": 0,
-            "historyLog": [],
-            "lastSummary": None,
-            "updated": time.time(),
-        })
+            }]
+            for bi in range(bot_count):
+                players.append({
+                    "id": bi + 1,
+                    "name": BOT_NAMES[bi],
+                    "token": f"bot-{bi + 1}",
+                    "ready": True,
+                    "connected": True,
+                    "lastSeen": now,
+                    "bot": True,
+                    "cash": DEFAULT_CONFIG["startingCash"],
+                    "holdings": {},
+                    "clues": [],
+                })
+            r = {
+                "game": "stock_wars",
+                "code": code,
+                "vsBot": vs_bot,
+                "phase": "lobby",
+                "round": 0,
+                "roundsTotal": rounds,
+                "timerSec": timer,
+                "config": copy.deepcopy(DEFAULT_CONFIG),
+                "companies": companies,
+                "players": players,
+                "nextPid": 1 + bot_count,
+                "bullUsed": False,
+                "bearUsed": False,
+                "pendingBull": None,
+                "pendingBear": None,
+                "bullEligible": [],
+                "bearEligible": [],
+                "powerDeclined": [],
+                "companyDApproved": None,
+                "companyDDecider": None,
+                "guesses": {},
+                "roundOrders": {},
+                "orderSeq": 0,
+                "historyLog": [],
+                "lastSummary": None,
+                "updated": now,
+            }
+            if vs_bot:
+                r["round"] = 1
+                _begin_round(r)
+                _run_bots(r)
+            return r
+        room = _deps["create_room"](build)
     return jsonify(code=room["code"], me=0, token=token)
 
 
@@ -957,7 +1133,7 @@ def sw_power():
         )
         if not bull_pending and not bear_pending:
             _start_guessing(room, "controller")
-
+        _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
@@ -988,6 +1164,7 @@ def sw_guess():
         room["guesses"][str(pid)] = n
         if len(room["guesses"]) >= len(room["eligibleGuessers"]):
             _resolve_guesses(room)
+        _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
@@ -1025,6 +1202,7 @@ def sw_ipo_buy():
             h["totalCost"] += cost
         note = f"{p['name']} won the {comp['name']} IPO and bought {qty} shares @ ₹{comp['price']}. Remaining {comp['availableShares']} shares are now open to the market."
         _finish_round(room, extra_note=note, executed_log=[f"{p['name']} bought {qty} {comp['name']} IPO shares @ ₹{comp['price']}"] if qty else [])
+        _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
@@ -1056,6 +1234,7 @@ def sw_controller():
             room["marketOpen"] = False
             room["roundAnnouncement"] = f"Market Controller {p['name']} CLOSED the market!"
             _finish_round(room, extra_note=f"{p['name']} closed the market — trading skipped this round.")
+        _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
@@ -1115,6 +1294,7 @@ def sw_order():
             bought, sold, elog = _execute_all_orders(room)
             _finish_round(room, bought_counts=bought, sold_counts=sold, executed_log=elog)
 
+        _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
@@ -1146,6 +1326,7 @@ def sw_company_d():
             else f"{p['name']} REJECTED the {cname} (Company D) IPO. {cname} will not be listed."
         )
         _finish_round(room, extra_note=note)
+        _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
@@ -1167,6 +1348,7 @@ def sw_next():
             return _fail("Round has not finished yet.")
         room["round"] += 1
         _begin_round(room)
+        _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
@@ -1205,6 +1387,10 @@ def sw_rematch():
         room["companyDDecider"] = None
         room["historyLog"] = []
         room["lastSummary"] = None
+        if room.get("vsBot"):
+            room["round"] = 1
+            _begin_round(room)
+            _run_bots(room)
         room["updated"] = time.time()
         _deps["save_room"](room)
         return jsonify(ok=True, state=_view(room, p))
