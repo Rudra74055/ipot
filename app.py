@@ -78,6 +78,11 @@ def find_room(code):
     return rooms.get(code)
 
 
+def find_numrush_room(code):
+    r = find_room(code)
+    return None if (r and r.get("game") == "stock_wars") else r
+
+
 def save_room(room, ttl=ROOM_TTL):
     if KV_URL and KV_TOKEN:
         _kv("SET", _key(room["code"]), json.dumps(room), "EX", ttl)
@@ -442,6 +447,16 @@ def home():
     return send_from_directory(HERE, "index.html")
 
 
+@app.get("/stock-wars")
+def stock_wars_page():
+    return send_from_directory(HERE, "stock_wars.html")
+
+
+from stock_wars import SW_BLUEPRINT, init_stock_wars
+init_stock_wars(find_room, save_room, create_room, delete_room, lock, fail, LOBBY_TIMEOUT)
+app.register_blueprint(SW_BLUEPRINT)
+
+
 @app.post("/api/create")
 def create():
     data = request.get_json(silent=True) or {}
@@ -504,7 +519,7 @@ def create():
 def join():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         if not room:
             return fail("We couldn’t find a game with that code.", 404)
         if room["phase"] != "lobby":
@@ -533,7 +548,7 @@ def join():
 def toggle_ready():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -551,7 +566,7 @@ def toggle_ready():
 def start_game():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -578,7 +593,7 @@ def start_game():
 @app.get("/api/state")
 def state():
     with lock:
-        room = find_room(request.args.get("code"))
+        room = find_numrush_room(request.args.get("code"))
         if not room:
             return fail("Game not found.", 404)
         if room.get("closedReason"):
@@ -616,7 +631,7 @@ def state():
 def set_secret():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -653,7 +668,7 @@ def set_secret():
 def doubledown():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -680,7 +695,7 @@ def doubledown():
 def guess():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -703,7 +718,7 @@ def guess():
 def next_round():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -730,7 +745,7 @@ def next_round():
 def rematch():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -757,7 +772,7 @@ def react():
     if emoji not in REACTIONS:
         return fail("Unknown reaction.")
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return fail("Game not found.", 404)
@@ -779,7 +794,7 @@ def react():
 def leave_room():
     data = request.get_json(silent=True) or {}
     with lock:
-        room = find_room(data.get("code"))
+        room = find_numrush_room(data.get("code"))
         me = player_index(room)
         if not room or me is None:
             return jsonify(ok=True)

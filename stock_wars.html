@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stock Wars — Numrush Arcade</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<style>
+:root{
+  --bg:#070B14;--sf:#0F172A;--sf2:#162038;--ink:#F1F5F9;--mut:#94A3B8;--ln:#26334D;
+  --up:#10B981;--dn:#EF4444;--ac:#38BDF8;--gd:#F59E0B;--pr:#A855F7;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;color:var(--ink);min-height:100vh;
+  font:400 15px/1.45 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:radial-gradient(circle at 10% 0%,rgba(56,189,248,.12),transparent 40%),
+             radial-gradient(circle at 90% 10%,rgba(16,185,129,.1),transparent 40%),var(--bg);
+}
+#app{max-width:1240px;margin:0 auto;padding:14px 16px 40px}
+a{color:var(--ac);text-decoration:none}
+h1{font-size:1.75rem;margin:0;font-weight:800;letter-spacing:-.02em}
+h2{font-size:1.2rem;margin:0 0 8px;font-weight:800}
+h3{font-size:.82rem;margin:0 0 8px;color:var(--ac);text-transform:uppercase;letter-spacing:.08em}
+p{margin:0 0 10px;color:var(--mut)}
+label{display:block;font-size:.86rem;font-weight:600;color:var(--mut);margin:10px 0 4px}
+input,select{
+  width:100%;font:inherit;font-size:.98rem;padding:10px 12px;border-radius:10px;
+  border:1.5px solid var(--ln);background:var(--bg);color:var(--ink);
+}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button{
+  font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;
+  background:linear-gradient(135deg,#0284C7,#2563EB);color:#fff;width:100%;margin-top:10px;font-size:.95rem;
+  transition:transform .12s ease,opacity .15s ease;
+}
+button:active:not(:disabled){transform:scale(.97)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.alt{background:var(--sf2);color:var(--ink);border:1.5px solid var(--ln)}
+button.up{background:linear-gradient(135deg,#059669,#10B981)}
+button.dn{background:linear-gradient(135deg,#DC2626,#EF4444)}
+button.gd{background:linear-gradient(135deg,#D97706,#F59E0B);color:#070B14}
+.card{background:var(--sf);border:1.5px solid var(--ln);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.topbar{
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
+  background:var(--sf);border:1.5px solid var(--ln);border-radius:14px;padding:10px 14px;margin-bottom:12px;
+}
+.pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill{background:var(--sf2);border:1px solid var(--ln);border-radius:999px;padding:4px 10px;font-size:.82rem;font-weight:700;display:inline-flex;align-items:center;gap:5px}
+.pill.up{color:var(--up);border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12)}
+.pill.dn{color:var(--dn);border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12)}
+.pill.ac{color:var(--ac);border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.12)}
+.pill.gd{color:var(--gd);border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.12)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.main-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.comp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px}
+@media(min-width:900px){
+  .main-grid{grid-template-columns:1.35fr .65fr;align-items:start}
+}
+.ccard{background:var(--sf2);border:1.5px solid var(--ln);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.ccard.unlisted{opacity:.55;border-style:dashed}
+.chead{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.cname{font-weight:800;font-size:1rem;display:flex;align-items:center;gap:6px}
+.cprice{font-weight:800;font-size:1.15rem}
+.up-t{color:var(--up)}.dn-t{color:var(--dn)}
+.spark{width:100%;height:38px;display:block}
+.tbar{height:5px;background:var(--sf2);border-radius:3px;overflow:hidden;margin-top:6px}
+.tfill{height:100%;background:var(--ac);transition:width .25s linear}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.row button{width:auto;margin:0}
+.tctrl{display:flex;align-items:center;gap:6px;margin-top:4px}
+.tctrl button{width:auto;margin:0;padding:6px 11px;font-size:.9rem}
+.tctrl input{text-align:center;font-weight:800;padding:6px 8px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{padding:8px 6px;border-bottom:1px solid var(--ln);text-align:left}
+th{color:var(--mut);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.err{color:var(--dn);font-weight:700;min-height:1.2em;margin:6px 0 0;font-size:.9rem}
+.clue{background:rgba(168,85,247,.12);border:1px solid rgba(168,85,247,.45);border-radius:10px;padding:8px 10px;font-size:.86rem;margin-bottom:6px}
+.notice{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.4);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-weight:600}
+.code{font-size:2.4rem;font-weight:800;letter-spacing:.18em;color:var(--ac);margin:4px 0}
+.list{list-style:none;padding:0;margin:8px 0 0}
+.list li{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:9px;background:var(--sf2);border:1px solid var(--ln);margin-bottom:6px;font-size:.9rem}
+.fade{animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+details summary{cursor:pointer;font-weight:700;color:var(--ac);margin-top:8px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+
+let code=null,me=null,token=null,V=null,last='',timer=null,tickTimer=null,msg='',pollGen=0;
+let draftOrders={};
+let pre=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,4);
+try{
+  const s=JSON.parse(sessionStorage.getItem('sw_session')||'null');
+  if(s){code=s.code;me=s.me;token=s.token;}
+}catch(e){}
+function saveSess(){
+  try{sessionStorage.setItem('sw_session',JSON.stringify(code?{code,me,token}:null));}catch(e){}
+}
+
+async function api(path,body){
+  const ac=typeof AbortController!=='undefined'?new AbortController():null;
+  const tid=ac?setTimeout(()=>ac.abort(),4000):null;
+  try{
+    const r=await fetch('/api/sw'+path,{
+      method:body?'POST':'GET',cache:'no-store',
+      signal:ac?ac.signal:undefined,
+      headers:{'Content-Type':'application/json'},
+      body:body?JSON.stringify({...body,code,me,token}):undefined
+    });
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){const e=new Error(j.error||'Request failed.');e.status=r.status;throw e;}
+    return j;
+  }finally{if(tid)clearTimeout(tid);}
+}
+
+function applyState(v){
+  if(!v)return;
+  if(V&&V.phase!==v.phase)draftOrders={};
+  V=v;
+  const j=JSON.stringify({...v,timeLeft:null});
+  if(j!==last){last=j;render();}
+}
+
+function pollDelay(){
+  if(!V)return 450;
+  if(V.phase==='trading'&&!V.me.hasOrdered)return 900;
+  return 450;
+}
+
+async function poll(){
+  clearTimeout(timer);if(!code)return;
+  const gen=++pollGen;
+  try{
+    const v=await api(`/state?code=${code}&me=${me}&token=${encodeURIComponent(token)}`);
+    if(gen!==pollGen||!code)return;
+    applyState(v);
+  }catch(e){
+    if(e.status===404||e.status===403)return leave(e.message||'Disconnected from Stock Wars.');
+  }
+  if(gen===pollGen&&code)timer=setTimeout(poll,pollDelay());
+}
+
+function startTick(){
+  clearInterval(tickTimer);
+  if(!V||V.timeLeft===null||!V.timerSec)return;
+  const startAt=Date.now(),base=V.timeLeft;
+  tickTimer=setInterval(()=>{
+    const rem=Math.max(0,base-(Date.now()-startAt)/1000);
+    const el=$('#tleft'),bar=$('#tfill');
+    if(el)el.textContent=Math.ceil(rem)+'s';
+    if(bar)bar.style.width=(rem/V.timerSec*100)+'%';
+    if(rem<=0){clearInterval(tickTimer);poll();}
+  },250);
+}
+
+function enter(c,m,t){code=c;me=m;token=t;V=null;last='';msg='';draftOrders={};saveSess();render();poll();}
+function leave(m){
+  clearTimeout(timer);clearInterval(tickTimer);
+  code=null;me=null;token=null;V=null;last='';pre='';msg=m||'';draftOrders={};
+  saveSess();if(location.search)history.replaceState(null,'',location.pathname);render();
+}
+
+const pname=id=>{const p=V.players.find(x=>x.id===id);return p?p.name:'Player';};
+
+function sparkline(hist,up){
+  if(!hist||hist.length<2)return '';
+  const min=Math.min(...hist),max=Math.max(...hist),span=Math.max(1,max-min);
+  const pts=hist.map((v,i)=>`${(i/(hist.length-1))*100},${34-((v-min)/span)*28}`).join(' ');
+  const col=up?'#10B981':'#EF4444';
+  return `<svg class="spark" viewBox="0 0 100 38" preserveAspectRatio="none"><polyline fill="none" stroke="${col}" stroke-width="2.2" points="${pts}"/></svg>`;
+}
+
+function companiesHtml(tradingMode){
+  return `<div class="comp-grid">${V.companies.map(c=>{
+    const up=c.delta>=0;
+    const dText=c.delta===0?'₹0':(c.delta>0?`▲ +${fmt(c.delta)}`:`▼ -${fmt(Math.abs(c.delta))}`);
+    const owned=V.me.holdings[c.id]?V.me.holdings[c.id].shares:0;
+    const ord=draftOrders[c.id]||0;
+    const controls=tradingMode&&c.listed&&!V.me.hasOrdered?`
+      <div class="tctrl">
+        <button type="button" class="dn" data-ord="${c.id}:-1">Sell −1</button>
+        <input type="number" data-ordinput="${c.id}" value="${ord}" min="${-owned}" max="${c.availableShares}">
+        <button type="button" class="up" data-ord="${c.id}:1">Buy +1</button>
+      </div>`:'';
+    return `<div class="ccard ${c.listed?'':'unlisted'}">
+      <div class="chead">
+        <div class="cname"><span>${c.icon}</span><span>${esc(c.name)}</span></div>
+        <span class="pill">${esc(c.sector)}</span>
+      </div>
+      <div class="chead">
+        <span class="cprice">${c.listed?fmt(c.price):'Unlisted'}</span>
+        ${c.listed?`<span class="${c.delta>0?'up-t':c.delta<0?'dn-t':''}" style="font-weight:700;font-size:.88rem">${dText}</span>`:'<span class="pill">IPO Pending</span>'}
+      </div>
+      ${c.listed?sparkline(c.history,up):''}
+      <p style="font-size:.82rem;margin:0">${esc(c.info)}</p>
+      <div class="chead" style="font-size:.8rem;color:var(--mut)">
+        <span>Supply: ${c.availableShares}/${c.totalShares}</span>
+        <span>You own: <b>${owned}</b></span>
+      </div>
+      ${controls}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function portfolioHtml(){
+  const rows=V.me.portfolio.length?V.me.portfolio.map(p=>`
+    <tr>
+      <td>${p.icon} <b>${esc(p.name)}</b></td>
+      <td class="num">${p.shares}</td>
+      <td class="num">${fmt(p.avgPrice)}</td>
+      <td class="num">${fmt(p.price)}</td>
+      <td class="num">${fmt(p.marketValue)}</td>
+      <td class="num ${p.pnl>=0?'up-t':'dn-t'}" style="font-weight:700">${p.pnl>=0?'+':''}${fmt(p.pnl)}</td>
+    </tr>`).join(''):`<tr><td colspan="6" style="color:var(--mut);text-align:center">No shares owned yet</td></tr>`;
+  return `<div class="card">
+    <div class="chead" style="margin-bottom:8px">
+      <h3>Your Portfolio</h3>
+      <div class="pills">
+        <span class="pill up">Cash: ${fmt(V.me.cash)}</span>
+        <span class="pill ac">Stocks: ${fmt(V.me.portfolioValue)}</span>
+        <span class="pill gd">Net Worth: ${fmt(V.me.netWorth)}</span>
+      </div>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Company</th><th class="num">Shares</th><th class="num">Avg</th><th class="num">Price</th><th class="num">Value</th><th class="num">P&amp;L</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function leaderboardHtml(){
+  return `<div class="card">
+    <h3>Live Leaderboard</h3>
+    <table>
+      <thead><tr><th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Shares</th><th class="num">Net Worth</th></tr></thead>
+      <tbody>${V.leaderboard.map(r=>`
+        <tr style="${r.id===V.me.id?'background:rgba(56,189,248,.08);font-weight:700':''}">
+          <td>${r.rank}</td>
+          <td>${esc(r.name)}${r.id===V.me.id?' (You)':''}${r.connected?'':' ⚠️'}</td>
+          <td class="num">${fmt(r.cash)}</td>
+          <td class="num">${r.shares}</td>
+          <td class="num">${fmt(r.netWorth)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function cluesHtml(){
+  if(!V.me.clues||!V.me.clues.length)return '';
+  return `<div class="card">
+    <h3>🔒 Private Market Clues (Only You See This)</h3>
+    ${V.me.clues.slice(-3).reverse().map(cl=>`<div class="clue"><b>Round ${cl.round}:</b> ${esc(cl.text)}</div>`).join('')}
+  </div>`;
+}
+
+function centerPanelHtml(){
+  const ph=V.phase;
+  if(ph==='powers'){
+    if(V.me.powerPrompt==='bull'){
+      return `<div class="card fade" style="border-color:var(--up)">
+        <h2>🐂 Secret Bull Market Power</h2>
+        <p>You are ranked #1! Activate <b>Bull Market (+15% all stocks)</b> secretly for this round, or save it for later (expires after Round 9).</p>
+        <div class="grid2">
+          <button class="up" data-power="bull:execute">Execute Now (Secret)</button>
+          <button class="alt" data-power="bull:save">Save for Later</button>
+        </div>
+      </div>`;
+    }
+    if(V.me.powerPrompt==='bear'){
+      return `<div class="card fade" style="border-color:var(--dn)">
+        <h2>🐻 Secret Bear Market Power</h2>
+        <p>You are currently lowest ranked. Activate <b>Bear Market (-15% all stocks)</b> secretly for this round, or save it for later (expires after Round 9).</p>
+        <div class="grid2">
+          <button class="dn" data-power="bear:execute">Execute Now (Secret)</button>
+          <button class="alt" data-power="bear:save">Save for Later</button>
+        </div>
+      </div>`;
+    }
+    return `<div class="card fade"><h2>⏳ Market Prep</h2><p>Reviewing secret market conditions before guessing begins…</p></div>`;
+  }
+
+  if(ph==='guess'||ph==='tiebreak'){
+    const comp=V.ipoCompany?V.companies.find(c=>c.id===V.ipoCompany):null;
+    const title=ph==='tiebreak'?'⚡ Sudden-Death Tiebreak!':(V.guessKind==='ipo'?`🏛️ ${comp.icon} ${esc(comp.name)} IPO Auction`:'🎛️ Market Controller Selection');
+    const elig=V.eligibleGuessers.includes(V.me.id);
+    const waitingList=V.players.map(p=>`${esc(p.name)}: ${V.guessedIds.includes(p.id)?'✅':'⏳'}`).join(' • ');
+    return `<div class="card fade">
+      <h2>${title}</h2>
+      <p>${V.guessKind==='ipo'?`Closest guess to the secret number (1–100) wins first priority to buy ${esc(comp.name)} IPO shares at ₹100.`:'Closest guess to the secret number (1–100) becomes Market Controller for this round.'}</p>
+      ${!elig?'<p class="pill">You are not in this tiebreak — waiting for tied players.</p>':
+        V.me.hasGuessed?`<p class="pill ac">Your secret guess (${V.me.myGuess}) is locked in!</p>`:
+        `<div class="row"><input id="swg" type="number" min="1" max="100" inputmode="numeric" placeholder="1–100"><button id="sw_guess">Submit Guess</button></div>`}
+      <p style="font-size:.82rem;margin-top:8px">${waitingList}</p>
+    </div>`;
+  }
+
+  if(ph==='ipo_buy'){
+    const comp=V.companies.find(c=>c.id===V.ipoCompany);
+    const wName=pname(V.ipoWinnerId);
+    const maxBuy=Math.min(comp.availableShares,Math.floor(V.me.cash/comp.price));
+    return `<div class="card fade">
+      <h2>🏛️ ${comp.icon} ${esc(comp.name)} IPO Result</h2>
+      <p>Secret number was <b>${V.secretNumber}</b> • <b>${esc(wName)}</b> won first purchase priority!</p>
+      ${V.me.id===V.ipoWinnerId?`
+        <p>Choose how many shares to buy at <b>${fmt(comp.price)}</b> each (Max you can buy: <b>${maxBuy}</b>).</p>
+        <div class="row">
+          <input id="iposh" type="number" min="0" max="${maxBuy}" value="${Math.min(10,maxBuy)}">
+          <button id="sw_ipobuy" class="up">Buy IPO Shares</button>
+        </div>`
+      :`<p class="pill gd">Waiting for ${esc(wName)} to complete their IPO purchase…</p>`}
+    </div>`;
+  }
+
+  if(ph==='controller'){
+    const cName=pname(V.controllerId);
+    return `<div class="card fade">
+      <h2>🎛️ Market Controller Selected</h2>
+      <p>Secret number was <b>${V.secretNumber}</b> • <b>${esc(cName)}</b> is the Market Controller for Round ${V.round}.</p>
+      ${V.me.id===V.controllerId?`
+        <p>Choose whether to open or close the stock market this round:</p>
+        <div class="grid2">
+          <button id="sw_open" class="up">🟢 OPEN MARKET</button>
+          <button id="sw_close" class="dn">🔴 CLOSE MARKET</button>
+        </div>`
+      :`<p class="pill ac">Waiting for ${esc(cName)} to open or close the market…</p>`}
+    </div>`;
+  }
+
+  if(ph==='trading'){
+    let estBuy=0,estSell=0;
+    V.companies.forEach(c=>{const q=draftOrders[c.id]||0;if(q>0)estBuy+=q*c.price;if(q<0)estSell+=Math.abs(q)*c.price;});
+    return `<div class="card fade">
+      <div class="chead">
+        <h2>📊 Simultaneous Trading Window</h2>
+        <span class="pill up">MARKET OPEN</span>
+      </div>
+      <p>Set Buy (+) or Sell (−) shares on the company cards below, then submit your orders together.</p>
+      ${V.me.hasOrdered?`<p class="pill ac">Orders submitted! Waiting for remaining players (${V.orderedIds.length}/${V.players.length})…</p>`:`
+        <div class="chead" style="margin-top:6px">
+          <span style="font-size:.88rem">Sell proceeds: <b class="up-t">${fmt(estSell)}</b> • Buy cost: <b class="dn-t">${fmt(estBuy)}</b></span>
+          <button id="sw_order" style="width:auto;margin:0" class="up">Submit Orders</button>
+        </div>`}
+    </div>`;
+  }
+
+  if(ph==='company_d_decision'){
+    const dName=pname(V.companyDDecider);
+    const compD=V.companies.find(c=>c.id==='D');
+    return `<div class="card fade" style="border-color:var(--gd)">
+      <h2>👑 YOU CONTROL THE NEXT IPO</h2>
+      <p><b>${esc(dName)}</b> holds the highest total net worth and decides whether <b>${compD.icon} ${esc(compD.name)} (Company D)</b> is listed on the stock market.</p>
+      ${V.me.id===V.companyDDecider?`
+        <p>Should ${esc(compD.name)} be listed for IPO in Round 7?</p>
+        <div class="grid2">
+          <button id="sw_d_yes" class="up">✅ APPROVE IPO</button>
+          <button id="sw_d_no" class="dn">❌ REJECT IPO</button>
+        </div>`
+      :`<p class="pill gd">Waiting for ${esc(dName)}'s IPO decision…</p>`}
+    </div>`;
+  }
+
+  if(ph==='round_result'){
+    const s=V.lastSummary||{};
+    return `<div class="card fade">
+      <h2>📰 Round ${V.round} Summary</h2>
+      ${s.note?`<div class="notice">${esc(s.note)}</div>`:''}
+      ${s.event?`<div class="notice" style="border-color:var(--gd);background:rgba(245,158,11,.1)"><b>${esc(s.event.label)}:</b> ${esc(s.event.detail)}</div>`:''}
+      ${s.bullRevealed?`<div class="notice" style="border-color:var(--up);background:rgba(16,185,129,.12)">🐂 <b>Bull Market (+15%)</b> was secretly activated by <b>${esc(s.bullRevealed)}</b>!</div>`:''}
+      ${s.bearRevealed?`<div class="notice" style="border-color:var(--dn);background:rgba(239,68,68,.12)">🐻 <b>Bear Market (-15%)</b> was secretly activated by <b>${esc(s.bearRevealed)}</b>!</div>`:''}
+      ${s.priceChanges&&s.priceChanges.length?`
+        <h3>Price Movements &amp; Reasons</h3>
+        <ul class="list">${s.priceChanges.map(pc=>`
+          <li>
+            <span>${pc.icon} <b>${esc(pc.name)}</b>: ${fmt(pc.prevPrice)} → <b>${fmt(pc.newPrice)}</b><br><small style="color:var(--mut)">${esc(pc.reasons.join(' • '))}</small></span>
+            <span class="${pc.delta>=0?'up-t':'dn-t'}" style="font-weight:800">${pc.delta>=0?'+':''}${fmt(pc.delta)}</span>
+          </li>`).join('')}
+        </ul>`:''}
+      ${s.executedOrders&&s.executedOrders.length?`<h3>Executed Trades</h3><p style="font-size:.84rem">${s.executedOrders.map(esc).join(' • ')}</p>`:''}
+      ${V.me.id===0?`<button id="sw_next">Start Round ${V.round+1}</button>`:`<p style="text-align:center">Waiting for host to start Round ${V.round+1}…</p>`}
+    </div>`;
+  }
+
+  return '';
+}
+
+function render(){
+  const keep={},act=document.activeElement&&document.activeElement.id;
+  document.querySelectorAll('input,select').forEach(e=>{if(e.id)keep[e.id]=e.value;});
+  const a=$('#app');
+
+  if(!code){
+    a.innerHTML=`<div class="topbar">
+        <div class="row" style="flex:none"><span style="font-size:1.6rem">📈</span><h1>Stock Wars</h1></div>
+        <a href="/" class="pill ac">← Back to Numrush</a>
+      </div>
+      <div class="main-grid">
+        <div class="card">
+          <h2>Create Private Room</h2>
+          <p>Compete in IPO auctions, market control, secret clues &amp; Bull/Bear powers. Everyone starts with ₹10,000.</p>
+          <label for="swnm">Your Display Name</label><input id="swnm" maxlength="16" placeholder="Trader name">
+          <div class="grid2">
+            <div><label for="swr">Rounds (10–20)</label><select id="swr">${Array.from({length:11},(_,i)=>10+i).map(v=>`<option ${v===12?'selected':''}>${v}</option>`).join('')}</select></div>
+            <div><label for="swt">Phase Timer</label><select id="swt"><option value="0">No timer</option><option value="30">30s</option><option value="45" selected>45s</option><option value="60">60s</option><option value="90">90s</option></select></div>
+          </div>
+          <label for="swalloc">IPO Share Supply per Company</label><input id="swalloc" type="number" min="20" max="1000" value="100">
+          <details>
+            <summary>Customize Company Names (Optional)</summary>
+            <div class="grid2">
+              <div><label for="cA">Company A</label><input id="cA" value="TechNova"></div>
+              <div><label for="cB">Company B</label><input id="cB" value="MediCore"></div>
+              <div><label for="cC">Company C</label><input id="cC" value="GreenVolt"></div>
+              <div><label for="cD">Company D</label><input id="cD" value="AutoMax"></div>
+            </div>
+          </details>
+          <button id="sw_create">Create Stock Wars Room</button>
+          ${msg?`<div class="err">${esc(msg)}</div>`:''}
+        </div>
+        <div class="card">
+          <h2>Join Existing Room</h2>
+          <p>Enter a 4-letter room code shared by the host (2–8 players).</p>
+          <label for="swjnm">Your Display Name</label><input id="swjnm" maxlength="16" placeholder="Trader name">
+          <label for="swjc">Room Code</label><input id="swjc" maxlength="4" value="${esc(pre)}" placeholder="ABCD" style="text-transform:uppercase;font-weight:800;letter-spacing:.15em">
+          <button id="sw_join" class="up">Join Room</button>
+          ${msg?`<div class="err">${esc(msg)}</div>`:''}
+        </div>
+      </div>`;
+  }
+  else if(!V){
+    a.innerHTML=`<div class="card"><p>Connecting to Stock Wars room <b>${esc(code)}</b>…</p><button id="sw_leave" class="alt">Cancel</button></div>`;
+  }
+  else if(V.phase==='lobby'){
+    const link=location.origin+'/stock-wars?room='+V.code;
+    const allReady=V.players.every(p=>p.ready);
+    const meP=V.players.find(p=>p.id===V.me.id)||{ready:false};
+    a.innerHTML=`<div class="topbar">
+        <div class="pills"><span style="font-weight:800;font-size:1.1rem">📈 Stock Wars Lobby</span><span class="pill ac">${V.roundsTotal} Rounds</span><span class="pill">${V.timerSec?V.timerSec+'s timer':'No timer'}</span></div>
+        <a href="/" class="pill">← Numrush</a>
+      </div>
+      <div class="main-grid">
+        <div class="card">
+          <h3>Room Code</h3>
+          <div class="code">${esc(V.code)}</div>
+          <div class="row"><input id="swlnk" readonly value="${esc(link)}"><button id="sw_copy" class="alt">Copy Link</button></div>
+          <div class="err">${esc(msg)}</div>
+          <button id="sw_ready" class="${meP.ready?'alt':'up'}">${meP.ready?'⏳ Set Not Ready':'✅ Ready Up'}</button>
+          ${V.me.id===0?`<button id="sw_start" ${V.players.length>=2&&allReady?'':'disabled'}>${V.players.length<2?'Need at least 2 players…':allReady?'Start Stock Wars':'Waiting for everyone to ready up…'}</button>`:'<p style="margin-top:10px">Waiting for host to start the game…</p>'}
+          <button id="sw_leave" class="alt">Leave Lobby</button>
+        </div>
+        <div class="card">
+          <h3>Traders (${V.players.length}/8)</h3>
+          <ul class="list">${V.players.map(p=>`<li><span><b>${esc(p.name)}</b>${p.isHost?' (Host)':''}${p.id===V.me.id?' • You':''}</span><span>${p.ready?'✅ Ready':'⏳ Not Ready'}</span></li>`).join('')}</ul>
+        </div>
+      </div>`;
+  }
+  else if(V.phase==='ended'){
+    const win=V.leaderboard[0];
+    a.innerHTML=`<div class="topbar">
+        <div class="pills"><span style="font-weight:800;font-size:1.1rem">🏆 Stock Wars Final Results</span><span class="pill ac">Room ${esc(V.code)}</span></div>
+        <a href="/" class="pill">← Numrush Menu</a>
+      </div>
+      <div class="card" style="border-color:var(--gd)">
+        <h2>🏆 ${esc(win.name)} Wins Stock Wars!</h2>
+        <p>Final Net Worth: <b class="up-t">${fmt(win.netWorth)}</b> (Starting Cash: ₹10,000 • Profit: ${win.pnl>=0?'+':''}${fmt(win.pnl)})</p>
+        <div class="grid2">
+          ${V.me.id===0?'<button id="sw_rematch" class="up">Return to Lobby / Play Again</button>':'<p>Waiting for host to start another game…</p>'}
+          <button id="sw_leave" class="alt">Main Menu</button>
+        </div>
+      </div>
+      <div class="main-grid">
+        <div>${portfolioHtml()}${companiesHtml(false)}</div>
+        <div>${leaderboardHtml()}</div>
+      </div>`;
+  }
+  else{
+    const mStatus=V.marketOpen===true?'<span class="pill up">Market OPEN</span>':V.marketOpen===false?'<span class="pill dn">Market CLOSED</span>':'<span class="pill ac">Auction / Setup</span>';
+    a.innerHTML=`<div class="topbar">
+        <div class="pills">
+          <span style="font-weight:800">📈 Stock Wars</span>
+          <span class="pill ac">Round ${V.round}/${V.roundsTotal}</span>
+          ${mStatus}
+          ${V.timeLeft!==null?`<span class="pill gd">⏱️ <span id="tleft">${Math.ceil(V.timeLeft)}s</span></span>`:''}
+          <span class="pill">Room: ${esc(V.code)}</span>
+        </div>
+        <div class="pills">
+          <span class="pill up">Cash: ${fmt(V.me.cash)}</span>
+          <button id="sw_leave" class="alt" style="width:auto;margin:0;padding:5px 10px;font-size:.82rem">Leave</button>
+        </div>
+      </div>
+      ${V.timeLeft!==null?`<div class="tbar" style="margin-bottom:10px"><div id="tfill" class="tfill" style="width:${(V.timeLeft/V.timerSec*100)}%"></div></div>`:''}
+      ${V.roundAnnouncement?`<div class="notice">${esc(V.roundAnnouncement)}</div>`:''}
+      <div class="err">${esc(msg)}</div>
+      <div class="main-grid">
+        <div>
+          ${centerPanelHtml()}
+          ${companiesHtml(V.phase==='trading')}
+          ${portfolioHtml()}
+        </div>
+        <div>
+          ${cluesHtml()}
+          ${leaderboardHtml()}
+        </div>
+      </div>`;
+  }
+
+  for(const id in keep){const e=document.getElementById(id);if(e&&e.tagName!=='BUTTON'&&(e.tagName==='SELECT'||!e.value))e.value=keep[id];}
+  if(act){const e=document.getElementById(act);if(e)e.focus();}
+  startTick();
+}
+
+async function run(fn){try{msg='';await fn();}catch(e){msg=e.message;render();}}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.power){
+    const [power,choice]=b.dataset.power.split(':');
+    return run(async()=>{const r=await api('/power',{power,choice});applyState(r.state);});
+  }
+  if(b.dataset.ord){
+    const [cid,delta]=b.dataset.ord.split(':');
+    const comp=V.companies.find(c=>c.id===cid);
+    const owned=V.me.holdings[cid]?V.me.holdings[cid].shares:0;
+    const next=Math.max(-owned,Math.min(comp.availableShares,(draftOrders[cid]||0)+Number(delta)));
+    draftOrders[cid]=next;
+    return render();
+  }
+  if(b.id==='sw_create')return run(async()=>{
+    const r=await api('/create',{
+      name:$('#swnm').value.trim(),rounds:+$('#swr').value,timer:+$('#swt').value,
+      allocation:+$('#swalloc').value||100,
+      companyNames:{A:$('#cA').value,B:$('#cB').value,C:$('#cC').value,D:$('#cD').value}
+    });
+    enter(r.code,r.me,r.token);
+  });
+  if(b.id==='sw_join')return run(async()=>{
+    const c=$('#swjc').value.trim().toUpperCase();
+    const r=await api('/join',{code:c,name:$('#swjnm').value.trim()});
+    enter(r.code,r.me,r.token);
+  });
+  if(b.id==='sw_copy')return navigator.clipboard.writeText($('#swlnk').value).then(()=>{b.textContent='Copied!';}).catch(()=>$('#swlnk').select());
+  if(b.id==='sw_ready')return run(async()=>{const r=await api('/ready',{});applyState(r.state);});
+  if(b.id==='sw_start')return run(async()=>{const r=await api('/start',{});applyState(r.state);});
+  if(b.id==='sw_guess')return run(async()=>{const r=await api('/guess',{number:Number($('#swg').value)});applyState(r.state);});
+  if(b.id==='sw_ipobuy')return run(async()=>{const r=await api('/ipo_buy',{shares:Number($('#iposh').value)});applyState(r.state);});
+  if(b.id==='sw_open')return run(async()=>{const r=await api('/controller',{decision:'open'});applyState(r.state);});
+  if(b.id==='sw_close')return run(async()=>{const r=await api('/controller',{decision:'close'});applyState(r.state);});
+  if(b.id==='sw_order')return run(async()=>{const r=await api('/order',{orders:draftOrders});applyState(r.state);});
+  if(b.id==='sw_d_yes')return run(async()=>{const r=await api('/company_d',{decision:'approve'});applyState(r.state);});
+  if(b.id==='sw_d_no')return run(async()=>{const r=await api('/company_d',{decision:'reject'});applyState(r.state);});
+  if(b.id==='sw_next')return run(async()=>{const r=await api('/next',{});applyState(r.state);});
+  if(b.id==='sw_rematch')return run(async()=>{const r=await api('/rematch',{});applyState(r.state);});
+  if(b.id==='sw_leave')return (async()=>{if(code&&token)await api('/leave',{}).catch(()=>{});leave('');})();
+});
+document.addEventListener('input',e=>{
+  const cid=e.target.dataset&&e.target.dataset.ordinput;
+  if(cid){
+    const comp=V.companies.find(c=>c.id===cid);
+    const owned=V.me.holdings[cid]?V.me.holdings[cid].shares:0;
+    draftOrders[cid]=Math.max(-owned,Math.min(comp.availableShares,parseInt(e.target.value||'0',10)||0));
+  }
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&code)poll();});
+if(code&&token)poll();else render();
+</script>
+</body>
+</html>
