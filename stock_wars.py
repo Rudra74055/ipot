@@ -692,7 +692,7 @@ def _view(room, me_p):
         "bullUsed": room.get("bullUsed", False),
         "bearUsed": room.get("bearUsed", False),
         "lastSummary": room.get("lastSummary"),
-        "historyLog": room.get("historyLog", []),
+        "historyLog": room.get("historyLog", []) if phase in ("round_result", "ended") else [],
     }
 
 
@@ -881,7 +881,8 @@ def sw_state():
         if not p.get("connected", True):
             p["connected"] = True
             dirty = True
-        if now - p.get("lastSeen", 0) >= 3:
+        hb_interval = 6 if room["phase"] == "lobby" else 10
+        if now - p.get("lastSeen", 0) >= hb_interval:
             p["lastSeen"] = now
             dirty = True
         if room["phase"] == "lobby":
@@ -893,10 +894,10 @@ def sw_state():
             if len(room["players"]) != before:
                 dirty = True
         else:
-            # Mark disconnected if silent >12s during active game (never remove mid-game so they can reconnect)
+            # Mark disconnected if silent >20s during active game (never remove mid-game so they can reconnect)
             for pl in room["players"]:
                 was = pl.get("connected", True)
-                curr = (now - pl.get("lastSeen", now)) <= 12
+                curr = (now - pl.get("lastSeen", now)) <= 20
                 if was != curr:
                     pl["connected"] = curr
                     dirty = True
