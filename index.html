@@ -63,6 +63,24 @@ body.gwen .track{background:#EDE9F7;box-shadow:inset 0 2px 6px rgba(29,25,50,.12
 body.gwen .zone{border-color:#FF2E93;background:repeating-linear-gradient(45deg,rgba(255,255,255,.45) 0 1px,transparent 1px 10px),repeating-linear-gradient(-45deg,rgba(255,255,255,.45) 0 1px,transparent 1px 10px),linear-gradient(90deg,rgba(255,46,147,.32),rgba(0,191,165,.32))}
 body.gwen .toast{background:#FF2E93;color:#fff;box-shadow:2px 2px 0 #00BFA5}
 body.gwen .theme-sw button[aria-pressed=true]{background:#FF2E93;color:#fff}
+.prowler-bg{display:none;position:absolute;top:0;right:0;width:240px;height:220px;pointer-events:none;z-index:0;opacity:.24}
+body.prowler{
+  --bg:#06040C;--sf:#100B1E;--ink:#F5F0FF;--mut:#A79BC2;--ln:#3B2763;--er:#FF2A5F;
+  --sp-red:#E838F5;--sp-cyan:#22FF88;--sp-pink:#E838F5;--sp-gold:#F59E0B;
+  color-scheme:dark;
+  background:
+    radial-gradient(circle at 12% 8%,rgba(168,85,247,.26),transparent 44%),
+    radial-gradient(circle at 88% 12%,rgba(232,56,245,.2),transparent 42%),
+    radial-gradient(circle at 50% 95%,rgba(34,255,136,.08),transparent 45%),
+    #06040C;
+}
+body.prowler .web-bg{display:none}
+body.prowler .prowler-bg{display:block}
+body.prowler h1{text-shadow:-2px 0 #22FF88,2px 0 #E838F5}
+body.prowler h3,body.prowler .rules summary::after{color:#E838F5}
+body.prowler .rules{background:#100B1E;border-color:#3B2763}
+body.prowler input{background:#090612;border-color:#3B2763}
+.prowler-pill{display:inline-flex;align-items:center;gap:6px;background:rgba(232,56,245,.16);border:1.5px solid #E838F5;color:#F5F0FF;padding:6px 12px;border-radius:999px;font-size:.82rem;font-weight:800;box-shadow:2px 2px 0 #22FF88}
 h1{font-size:2.15rem;line-height:1.05;font-weight:800;margin:0;letter-spacing:-.02em;text-shadow:-2px 0 var(--sp-cyan),2px 0 var(--sp-red)}
 h3{font-size:.92rem;margin:16px 0 8px;color:var(--sp-cyan);text-transform:uppercase;letter-spacing:.08em}
 p{margin:0 0 12px;color:var(--mut)}
@@ -198,6 +216,10 @@ li span:last-child{font-weight:700;white-space:nowrap;font-size:.92rem}
     <path d="M85 0 Q92 110 35 170"/>
   </g>
 </svg>
+<svg class="prowler-bg" viewBox="0 0 240 220" fill="none" aria-hidden="true">
+  <path d="M240 12 L90 130 M240 42 L115 155 M240 74 L145 182" stroke="#E838F5" stroke-width="4" stroke-linecap="round"/>
+  <path d="M236 16 L86 134 M236 46 L111 159 M236 78 L141 186" stroke="#22FF88" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
 <div id="app"></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -207,8 +229,13 @@ const pcol=i=>`var(--c${i%8})`;
 
 let code=null,me=null,V=null,last='',timer=null,tickTimer=null,msg='',hm='race',hc=true,pollGen=0,theme='og',zone='rush';
 try{theme=localStorage.getItem('nr_theme')==='gwen'?'gwen':'og';}catch(e){}
-function setTheme(t){theme=t==='gwen'?'gwen':'og';document.body.classList.toggle('gwen',theme==='gwen');try{localStorage.setItem('nr_theme',theme);}catch(e){}}
-setTheme(theme);
+function applyBodyTheme(){
+  const prowler=!code&&zone==='stock';
+  document.body.classList.toggle('prowler',prowler);
+  document.body.classList.toggle('gwen',!prowler&&theme==='gwen');
+}
+function setTheme(t){theme=t==='gwen'?'gwen':'og';try{localStorage.setItem('nr_theme',theme);}catch(e){}applyBodyTheme();}
+applyBodyTheme();
 let pre=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,4);
 let seenReacts={},activeToasts=[],prevRange={key:null,lo:1,hi:100,dots:0,logLen:0};
 function heatCls(g){
@@ -297,8 +324,8 @@ function startTick(){
   },200);
 }
 
-function enter(c,m){code=c;me=m;V=null;last='';msg='';seenReacts={};activeToasts=[];save();render();poll();}
-function leave(m){clearTimeout(timer);clearInterval(tickTimer);code=null;me=null;V=null;last='';pre='';msg=m||'';save();if(location.search)history.replaceState(null,'',location.pathname);render();}
+function enter(c,m){code=c;me=m;V=null;last='';msg='';seenReacts={};activeToasts=[];applyBodyTheme();save();render();poll();}
+function leave(m){clearTimeout(timer);clearInterval(tickTimer);code=null;me=null;V=null;last='';pre='';msg=m||'';applyBodyTheme();save();if(location.search)history.replaceState(null,'',location.pathname);render();}
 
 const nm=i=>{const p=V.players.find(x=>x.id===i);return (p&&p.name)||('Player '+(i+1));};
 const err=()=>`<div class="err" role="alert">${esc(msg)}</div>`;
@@ -342,13 +369,21 @@ function render(){
   const a=$('#app');
   try{
 
+  applyBodyTheme();
   if(!code){
-    a.innerHTML=`<div class="home-top">
-        <div class="brand"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><circle cx="18" cy="18" r="16" stroke="${theme==='gwen'?'#FF2E93':'#FF1744'}" stroke-width="2.2" fill="${theme==='gwen'?'#FFFFFF':'#121526'}"/><path d="M18 11c-2.2 0-3.5 1.8-3.5 4.2 0 1.8.8 3.2 2 4l-1.2 4.5h5.4l-1.2-4.5c1.2-.8 2-2.2 2-4 0-2.4-1.3-4.2-3.5-4.2Zm-3.2 4.5-6.5-3.5M14.5 18l-7.5 1M15.2 20.5 9 25.5M21.2 15.5l6.5-3.5M21.5 18l7.5 1M20.8 20.5 27 25.5" stroke="${theme==='gwen'?'#1D1932':'#F5F7FF'}" stroke-width="2" stroke-linecap="round"/></svg><h1>Numrush</h1></div>
-        <div class="theme-sw" role="group" aria-label="Theme">
+    const isProwler=zone==='stock';
+    const logo=isProwler
+      ?`<svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M18 3 L31 11 L28 28 L18 33 L8 28 L5 11 Z" fill="#1A1230" stroke="#E838F5" stroke-width="2"/><path d="M9 14 L16 17 L11 19 Z M27 14 L20 17 L25 19 Z" fill="#22FF88"/><path d="M13 24 L18 27 L23 24" stroke="#E838F5" stroke-width="2" stroke-linecap="round"/></svg><h1>Stock Wars</h1>`
+      :`<svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><circle cx="18" cy="18" r="16" stroke="${theme==='gwen'?'#FF2E93':'#FF1744'}" stroke-width="2.2" fill="${theme==='gwen'?'#FFFFFF':'#121526'}"/><path d="M18 11c-2.2 0-3.5 1.8-3.5 4.2 0 1.8.8 3.2 2 4l-1.2 4.5h5.4l-1.2-4.5c1.2-.8 2-2.2 2-4 0-2.4-1.3-4.2-3.5-4.2Zm-3.2 4.5-6.5-3.5M14.5 18l-7.5 1M15.2 20.5 9 25.5M21.2 15.5l6.5-3.5M21.5 18l7.5 1M20.8 20.5 27 25.5" stroke="${theme==='gwen'?'#1D1932':'#F5F7FF'}" stroke-width="2" stroke-linecap="round"/></svg><h1>Numrush</h1>`;
+    const topRight=isProwler
+      ?`<span class="prowler-pill">Earth-42 Prowler Arena</span>`
+      :`<div class="theme-sw" role="group" aria-label="Theme">
           <button type="button" class="theme-btn" data-theme="og" aria-pressed="${theme==='og'}">🕸️ Miles</button>
           <button type="button" class="theme-btn" data-theme="gwen" aria-pressed="${theme==='gwen'}">🎀 Gwen</button>
-        </div>
+        </div>`;
+    a.innerHTML=`<div class="home-top">
+        <div class="brand">${logo}</div>
+        ${topRight}
       </div>
       <div class="zone-tabs" role="tablist" aria-label="Game Zones">
         <button type="button" class="ztab" data-zone="rush" aria-pressed="${zone==='rush'}"><b>⚡ RushZone</b><span>Race • Keeper • Duel</span></button>
@@ -607,7 +642,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   popBtn(b);
   if(b.dataset.theme){setTheme(b.dataset.theme);return render();}
-  if(b.dataset.zone){zone=b.dataset.zone;return render();}
+  if(b.dataset.zone){zone=b.dataset.zone;applyBodyTheme();return render();}
   if(b.id==='sw_quick'){const c=($('#swq')?$('#swq').value:'').trim().toUpperCase().slice(0,4);location.href=c?'/stock-wars?room='+encodeURIComponent(c):'/stock-wars';return;}
   if(b.dataset.mode){hm=b.dataset.mode;return render();}
   if(b.dataset.max){$('#mx').value=b.dataset.max;syncPresets();return;}
