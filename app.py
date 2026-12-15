@@ -40,15 +40,27 @@ def _kv(*cmd):
     }
     path = _kv_parsed.path or "/"
     for attempt in range(2):
+        now = time.time()
         conn = getattr(_kv_local, "conn", None)
+        last_ts = getattr(_kv_local, "ts", 0)
+        if conn is not None and now - last_ts > 4.0:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            conn = None
         if conn is None:
             cls = http.client.HTTPSConnection if _kv_parsed.scheme == "https" else http.client.HTTPConnection
-            conn = cls(_kv_parsed.netloc, timeout=5)
+            conn = cls(_kv_parsed.netloc, timeout=3)
             _kv_local.conn = conn
         try:
             conn.request("POST", path, body=body, headers=headers)
             resp = conn.getresponse()
             raw = resp.read()
+            _kv_local.ts = time.time()
+            if resp.will_close:
+                conn.close()
+                _kv_local.conn = None
             break
         except Exception:
             try:
@@ -56,6 +68,7 @@ def _kv(*cmd):
             except Exception:
                 pass
             _kv_local.conn = None
+            _kv_local.ts = 0
             if attempt == 1:
                 raise
     data = json.loads(raw.decode())

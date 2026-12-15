@@ -228,10 +228,10 @@ try{const s=JSON.parse(sessionStorage.getItem('hl2')||'null');if(s){code=s.code;
 function save(){try{sessionStorage.setItem('hl2',JSON.stringify(code?{code,me}:null));}catch(e){}}
 
 async function api(path,body){
-  const ac=typeof AbortController!=='undefined'?new AbortController():null;
-  const tid=ac?setTimeout(()=>ac.abort(),3500):null;
+  const ac=(!body&&typeof AbortController!=='undefined')?new AbortController():null;
+  const tid=ac?setTimeout(()=>ac.abort(),10000):null;
   try{
-    const r=await fetch(path,{method:body?'POST':'GET',cache:'no-store',signal:ac?ac.signal:undefined,headers:{'Content-Type':'application/json'},body:body?JSON.stringify({...body,code,me}):undefined});
+    const r=await fetch(path,{method:body?'POST':'GET',cache:'no-store',signal:ac?ac.signal:undefined,headers:{'Content-Type':'application/json'},body:body?JSON.stringify({code,me,...body}):undefined});
     const j=await r.json().catch(()=>({}));
     if(!r.ok){const e=new Error(j.error||'Something went wrong.');e.status=r.status;throw e;}
     return j;
@@ -266,9 +266,9 @@ function applyState(v){
 }
 
 function pollDelay(){
-  if(!V)return 350;
-  if(V.phase==='playing'&&V.turn===me)return 700;
-  return 350;
+  if(!V)return 550;
+  if(V.phase==='playing'&&V.turn===me)return 850;
+  return 550;
 }
 
 async function poll(){

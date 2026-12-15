@@ -116,8 +116,8 @@ function saveSess(){
 }
 
 async function api(path,body){
-  const ac=typeof AbortController!=='undefined'?new AbortController():null;
-  const tid=ac?setTimeout(()=>ac.abort(),4000):null;
+  const ac=(!body&&typeof AbortController!=='undefined')?new AbortController():null;
+  const tid=ac?setTimeout(()=>ac.abort(),10000):null;
   try{
     const r=await fetch('/api/sw'+path,{
       method:body?'POST':'GET',cache:'no-store',
@@ -147,10 +147,10 @@ function syncPost(r){
 }
 
 function pollDelay(){
-  if(!V)return 320;
-  if(V.phase==='trading'&&!V.me.hasOrdered)return 750;
-  if((V.phase==='guess'||V.phase==='tiebreak')&&!V.me.hasGuessed&&V.eligibleGuessers.includes(V.me.id))return 750;
-  return 320;
+  if(!V)return 550;
+  if(V.phase==='trading'&&!V.me.hasOrdered)return 900;
+  if((V.phase==='guess'||V.phase==='tiebreak')&&!V.me.hasGuessed&&V.eligibleGuessers.includes(V.me.id))return 900;
+  return 550;
 }
 
 async function poll(){
